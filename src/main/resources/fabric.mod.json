@@ -1,0 +1,41 @@
+{
+	"schemaVersion": 1,
+	"id": "skygui",
+	"version": "${version}",
+	"name": "SkyGUI",
+	"description": "A QoL mod for Hypixel SkyBlock, added custom GUIs for important and most frequent SkyBlock menus.",
+	"authors": [
+		"Warden7"
+	],
+	"contact": {
+		"homepage": "",
+		"sources": "https://github.com/Ward3n7/skygui"
+	},
+	"license": "CC0-1.0",
+	"icon": "assets/skygui/icon.png",
+	"accessWidener": "skygui.accesswidener",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+          "mc.warden.SkyGUI"
+		],
+		"client": [
+			"mc.warden.client.SkyGUIClient"
+		],
+		"fabric-datagen": [
+			"mc.warden.client.SkyGUIHubDataGenerator"
+		]
+	},
+	"mixins": [
+		{
+			"config": "skygui.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

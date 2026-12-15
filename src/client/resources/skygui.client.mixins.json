@@ -1,0 +1,14 @@
+{
+	"required": true,
+	"package": "mc.warden.client.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"AbstractSignEditScreenMixin",
+		"ClientPacketListenerMixin",
+		"InventoryScreenMixin",
+		"AbstractRecipeBookScreenMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
