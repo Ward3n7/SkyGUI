@@ -75,7 +75,7 @@ public class SkyGUIClient implements ClientModInitializer {
 		ScreenRouter.register(ExperimentationScreen::matchesTitle, ExperimentationScreen::new, true, () -> SkyGuiConfig.isStyled(ScreenOption.EXPERIMENTATION));
 
 		ScreenRouter.register(LoadoutsScreen::matchesTitle, LoadoutsScreen::new, false, () -> SkyGuiConfig.isStyled(ScreenOption.LOADOUTS));
-		ScreenRouter.register(LoadoutsScreen::isEditingLoadoutTitle, UniversalServerScreen::new, true, () -> SkyGuiConfig.isStyled(ScreenOption.UNIVERSAL_MENUS));
+		ScreenRouter.register(LoadoutsScreen::isEditingLoadoutTitle, LoadoutEditScreen::new, true, () -> SkyGuiConfig.isStyled(ScreenOption.LOADOUTS));
 		ScreenRouter.register(ArmorSetsScreen::matchesTitle, ArmorSetsScreen::new, false, () -> SkyGuiConfig.isStyled(ScreenOption.ARMORSETS));
 
 		ScreenRouter.register(BankScreen::matchesTitle, BankScreen::new, true, () -> SkyGuiConfig.isStyled(ScreenOption.BANK));
@@ -86,7 +86,6 @@ public class SkyGUIClient implements ClientModInitializer {
 		ScreenRouter.register(SimpleMenuScreen::matchesTitle, SimpleMenuScreen::new, true, () -> SkyGuiConfig.isStyled(ScreenOption.SIMPLE_MENUS));
 		ScreenRouter.register(lower -> lower.equals("offer pets"), (m, inv, t) -> UniversalServerScreen.withInputAndUtilityBar(m, inv, t, 13), false, () -> SkyGuiConfig.isStyled(ScreenOption.NPC_SHOPS));
 		ScreenRouter.registerMenuFallback(RecipeViewScreen::isRecipeMenu, RecipeViewScreen::new, () -> SkyGuiConfig.isStyled(ScreenOption.RECIPE_BOOK));
-		ScreenRouter.registerNpcShopFallback(NpcShopScreen::isNpcShopMenu, NpcShopScreen::new, () -> SkyGuiConfig.isStyled(ScreenOption.NPC_SHOPS));
 		ScreenRouter.registerMenuFallback(UniversalServerScreen::isUniversalMenu, UniversalServerScreen::new, () -> SkyGuiConfig.isStyled(ScreenOption.UNIVERSAL_MENUS));
 
 		ScreenRouter.init();

@@ -200,7 +200,7 @@ public abstract class ChestGridScreen extends ContainerScreen {
 		for (int i = 0; i < upperEnd; i++) {
 			Slot slot = this.menu.getSlot(i);
 			ItemStack stack = slot.getItem();
-			if ((!stack.isEmpty() && !isHiddenSlot(stack)) || (stack.isEmpty() && includeEmptySlot(i))) {
+			if (includeEmptySlot(i) || (!stack.isEmpty() && !isHiddenSlot(stack))) {
 				slot.x = CONTENT_X_OFFSET + (i % GRID_COLS) * SLOT_SIZE + SLOT_PADDING;
 				slot.y = CONTENT_Y_OFFSET + (i / GRID_COLS) * SLOT_SIZE + SLOT_PADDING;
 			} else {

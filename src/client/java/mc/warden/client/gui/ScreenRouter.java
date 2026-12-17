@@ -61,7 +61,7 @@ public final class ScreenRouter {
 	}
 
 	public static void registerMenuFallback(Predicate<AbstractContainerMenu> menuDetector, ScreenFactory factory, BooleanSupplier enabled) {
-		MENU_FALLBACKS.add(new MenuFallback(menuDetector, new Route(title -> false, factory, true, enabled)));
+		MENU_FALLBACKS.add(new MenuFallback(menuDetector, new Route(title -> false, factory, false, enabled)));
 	}
 
 	public static void registerNpcShopFallback(Predicate<AbstractContainerMenu> menuDetector, ScreenFactory factory, BooleanSupplier enabled) {
@@ -77,16 +77,14 @@ public final class ScreenRouter {
 			SignSearchBridge.tick();
 			if (client.gui.screen() == null && !SignSearchBridge.hasPendingSearch()) {
 				activeFlowRoute = null;
-			} else if (client.gui.screen() instanceof ContainerScreen containerScreen) {
-				tryApplyMenuFallback(client, containerScreen);
+			} else if (client.gui.screen() != null && client.gui.screen().getClass() == ContainerScreen.class) {
+				tryApplyMenuFallback(client, (ContainerScreen) client.gui.screen());
 			}
 		});
 
 		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-			if (screen instanceof ContainerScreen containerScreen
-					&& !(screen instanceof BaseScreen)
-					&& !(screen instanceof ChestGridScreen)) {
-				tryApplyMenuFallback(client, containerScreen);
+			if (screen.getClass() == ContainerScreen.class) {
+				tryApplyMenuFallback(client, (ContainerScreen) screen);
 			}
 		});
 
@@ -95,9 +93,8 @@ public final class ScreenRouter {
 				return;
 			}
 
-			if (screen instanceof ContainerScreen containerScreen
-					&& !(screen instanceof BaseScreen)
-					&& !(screen instanceof ChestGridScreen)) {
+			if (screen.getClass() == ContainerScreen.class) {
+				ContainerScreen containerScreen = (ContainerScreen) screen;
 				SignSearchBridge.clearAwaitingResult();
 				String lowerTitle = containerScreen.getTitle().getString().toLowerCase(Locale.ROOT);
 				if (isExcludedTitle(lowerTitle)) {
@@ -140,7 +137,7 @@ public final class ScreenRouter {
 		for (MenuFallback fallback : MENU_FALLBACKS) {
 			if (fallback.route().enabled().getAsBoolean()
 					&& fallback.detector().test(containerScreen.getMenu())) {
-				activeFlowRoute = fallback.route();
+				activeFlowRoute = fallback.route().stickyFlow() ? fallback.route() : null;
 				client.gui.setScreen(fallback.route().factory().create(
 						containerScreen.getMenu(),
 						client.player.getInventory(),
@@ -152,7 +149,10 @@ public final class ScreenRouter {
 	}
 
 	private static boolean isExcludedTitle(String lowerTitle) {
-		return lowerTitle.contains("chocolate");
+		return lowerTitle.contains("chocolate")
+				|| lowerTitle.contains("fast travel")
+				|| lowerTitle.contains("travel")
+				|| lowerTitle.contains("warp");
 	}
 
 	private static Route findMatchingRoute(String lowerTitle) {

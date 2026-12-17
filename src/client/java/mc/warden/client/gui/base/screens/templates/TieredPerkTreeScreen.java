@@ -3,8 +3,11 @@ package mc.warden.client.gui.base.screens.templates;
 import mc.warden.client.gui.base.draw.GuiDrawer;
 import mc.warden.client.gui.base.draw.SlotItemHelper;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -29,6 +32,7 @@ public abstract class TieredPerkTreeScreen extends AdvancementTreeScreen {
 	protected static final int RAIL_TO_TREE_GAP = 6;
 	protected static final long SCROLL_COOLDOWN_MS = 120L;
 
+	private static volatile long suppressButtonClickUntilMs = 0L;
 	private long lastScrollClickMs = 0L;
 
 	protected TieredPerkTreeScreen(AbstractContainerMenu menu, Inventory playerInventory, Component title) {
@@ -318,9 +322,24 @@ public abstract class TieredPerkTreeScreen extends AdvancementTreeScreen {
 		int arrowSlot = scrollUp ? getPageUpSlot() : getPageDownSlot();
 		if (arrowSlot < getContainerSlotCount() && this.menu.getSlot(arrowSlot).getItem().is(Items.ARROW)) {
 			this.lastScrollClickMs = now;
-			playClickSound();
+			suppressButtonClickUntilMs = now + 600L;
+			if (this.minecraft != null) {
+				this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, scrollUp ? 1.15F : 0.95F, 0.09F));
+			}
 			clickServerButton(arrowSlot, 0, ContainerInput.PICKUP);
 		}
+	}
+
+	public static boolean shouldSuppressButtonClick(SoundInstance sound) {
+		if (sound == null || System.currentTimeMillis() >= suppressButtonClickUntilMs) {
+			return false;
+		}
+		String path = sound.getIdentifier().getPath();
+		if (path.contains("click") || path.contains("button")) {
+			suppressButtonClickUntilMs = 0L;
+			return true;
+		}
+		return false;
 	}
 
 	private int detectTopTier(int visibleTiers, int totalTiers) {

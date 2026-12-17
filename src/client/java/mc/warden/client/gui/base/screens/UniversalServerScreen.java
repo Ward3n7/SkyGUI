@@ -19,7 +19,7 @@ public class UniversalServerScreen extends ChestGridScreen {
 		super(menu, playerInventory, title, 0, false);
 	}
 
-	protected UniversalServerScreen(AbstractContainerMenu menu, Inventory playerInventory, Component title, boolean useUtilityBar, int... inputSlots) {
+	public UniversalServerScreen(AbstractContainerMenu menu, Inventory playerInventory, Component title, boolean useUtilityBar, int... inputSlots) {
 		super(menu, playerInventory, title, useUtilityBar ? UTILITY_BAR_EXTRA_HEIGHT : 0, useUtilityBar);
 		for (int slot : inputSlots) {
 			this.inputSlots.add(slot);

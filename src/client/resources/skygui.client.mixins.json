@@ -6,7 +6,8 @@
 		"AbstractSignEditScreenMixin",
 		"ContainerScreenMixin",
 		"InventoryScreenMixin",
-		"AbstractRecipeBookScreenMixin"
+		"AbstractRecipeBookScreenMixin",
+		"SoundManagerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -105,21 +105,27 @@ public final class InventoryOverlayHelper {
 		double mx = event.x();
 		double my = event.y();
 
-		if (showEquipment && isInside(mx, my, leftPos + EQUIP_X, topPos + EQUIP_START_Y, SLOT_SIZE, SLOT_SIZE * 4)) {
+		if (showEquipment && event.button() == 0
+				&& isInside(mx, my, leftPos + EQUIP_X, topPos + EQUIP_START_Y, SLOT_SIZE, SLOT_SIZE * 4)) {
+			sendCommand("equipment");
 			return true;
 		}
 
 		if (showPet && event.button() == 0 && isInside(mx, my, leftPos + PET_X, topPos + PET_Y, SLOT_SIZE, SLOT_SIZE)) {
-			Minecraft mc = Minecraft.getInstance();
-			mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
-			if (mc.player != null) {
-				mc.player.closeContainer();
-				mc.player.connection.sendCommand("pets");
-			}
+			sendCommand("pets");
 			return true;
 		}
 
 		return false;
+	}
+
+	private static void sendCommand(String command) {
+		Minecraft mc = Minecraft.getInstance();
+		mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+		if (mc.player != null) {
+			mc.player.closeContainer();
+			mc.player.connection.sendCommand(command);
+		}
 	}
 
 	private static boolean isInside(double mx, double my, int x, int y, int w, int h) {
