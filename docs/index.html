@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>SkyGUI Documentation</title>
+	<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+	<header class="topbar">
+		<div class="topbar-left">
+			<button id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Toggle navigation">&#9776;</button>
+			<a href="#page/overview" class="brand">
+				<span class="brand-mark">S</span>
+				<span class="brand-name">SkyGUI</span>
+				<span class="version-pill">v0.0.2 · MC 26.2</span>
+			</a>
+			<nav class="topnav">
+				<a href="#page/overview" data-nav="overview">Overview</a>
+				<a href="#page/tutorial-existing" data-nav="tutorials">Tutorials</a>
+				<a href="#page/BaseScreen" data-nav="api">Reference API</a>
+				<a href="#page/ArmorSetsScreen" data-nav="screens">Screens</a>
+				<a href="#page/contributors" data-nav="contributors">Contributors</a>
+			</nav>
+		</div>
+		<div class="topbar-right">
+			<div class="search-wrap">
+				<input id="doc-search" type="search" placeholder="Search classes, methods, screens... ( / )" autocomplete="off">
+				<div id="search-results" class="search-results hidden"></div>
+			</div>
+		</div>
+	</header>
+
+	<div class="layout">
+		<aside id="left-sidebar" class="left-sidebar" aria-label="Documentation Navigation"></aside>
+
+		<main class="main-wrap">
+			<article id="doc-content" class="doc-content"></article>
+		</main>
+
+		<aside id="right-toc" class="right-toc" aria-label="On this page"></aside>
+	</div>
+
+	<script src="app.js"></script>
+	<script src="data/docs-guide.js"></script>
+	<script src="data/docs-base.js"></script>
+	<script src="data/docs-templates.js"></script>
+	<script src="data/docs-core.js"></script>
+	<script src="data/docs-screens.js"></script>
+</body>
+</html>
