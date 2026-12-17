@@ -68,7 +68,7 @@ public class BrewingStandScreen extends ServerScreen {
         int bubbleHeight = 0;
         String timerText = null;
 
-        if (this.menu instanceof BrewingStandMenu bsm) {
+        if (getActiveMenu() instanceof BrewingStandMenu bsm) {
             int ticks = bsm.getBrewingTicks();
             if (ticks > 0) {
                 arrowHeight = (int) (28.0F * (1.0F - ticks / 400.0F));

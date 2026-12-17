@@ -4,7 +4,6 @@ import mc.warden.client.config.SkyGuiConfig;
 import mc.warden.client.config.SkyGuiConfig.ScreenOption;
 import mc.warden.client.config.SkyGuiConfigScreen;
 import mc.warden.client.data.ProfileCache;
-import mc.warden.client.data.ProfileSyncManager;
 import mc.warden.client.gui.ScreenRouter;
 import mc.warden.client.gui.SignSearchBridge;
 import mc.warden.client.gui.auction.AuctionCatalog;
@@ -37,7 +36,6 @@ public class SkyGUIClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		SkyGuiConfig.load();
 		ProfileCache.registerListeners();
-		ProfileSyncManager.register();
 		SignSearchBridge.register();
 
 		ScreenRouter.register(BazaarScreen::matchesTitle, BazaarScreen::new, true, () -> SkyGuiConfig.isStyled(ScreenOption.BAZAAR));
@@ -56,6 +54,7 @@ public class SkyGUIClient implements ClientModInitializer {
 
 		ScreenRouter.register(ForgeScreen::matchesTitle, ForgeScreen::new, false, () -> SkyGuiConfig.isStyled(ScreenOption.FORGE));
 		ScreenRouter.register(ForgeSubScreen::matchesTitle, ForgeSubScreen::new, true, () -> SkyGuiConfig.isStyled(ScreenOption.FORGE));
+		ScreenRouter.register(lower -> lower.equals("confirm process"), UniversalServerScreen::withUtilityBar, false, () -> SkyGuiConfig.isStyled(ScreenOption.FORGE));
 
 		ScreenRouter.register(RngMeterScreen::matchesTitle, RngMeterScreen::new, true, () -> SkyGuiConfig.isStyled(ScreenOption.HOTM));
 		ScreenRouter.register(RecipeBookScreen::matchesTitle, RecipeBookScreen::new, false, () -> SkyGuiConfig.isStyled(ScreenOption.RECIPE_BOOK));
@@ -85,6 +84,7 @@ public class SkyGUIClient implements ClientModInitializer {
 		ScreenRouter.register(MinionScreen::matchesTitle, MinionScreen::new, false, () -> SkyGuiConfig.isStyled(ScreenOption.MINION));
 
 		ScreenRouter.register(SimpleMenuScreen::matchesTitle, SimpleMenuScreen::new, true, () -> SkyGuiConfig.isStyled(ScreenOption.SIMPLE_MENUS));
+		ScreenRouter.register(lower -> lower.equals("offer pets"), (m, inv, t) -> UniversalServerScreen.withInputAndUtilityBar(m, inv, t, 13), false, () -> SkyGuiConfig.isStyled(ScreenOption.NPC_SHOPS));
 		ScreenRouter.registerMenuFallback(RecipeViewScreen::isRecipeMenu, RecipeViewScreen::new, () -> SkyGuiConfig.isStyled(ScreenOption.RECIPE_BOOK));
 		ScreenRouter.registerNpcShopFallback(NpcShopScreen::isNpcShopMenu, NpcShopScreen::new, () -> SkyGuiConfig.isStyled(ScreenOption.NPC_SHOPS));
 		ScreenRouter.registerMenuFallback(UniversalServerScreen::isUniversalMenu, UniversalServerScreen::new, () -> SkyGuiConfig.isStyled(ScreenOption.UNIVERSAL_MENUS));

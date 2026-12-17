@@ -1,5 +1,6 @@
 package mc.warden.client.gui.skyblockmenu.profile;
 
+import mc.warden.client.data.ProfileCache;
 import mc.warden.client.gui.base.draw.GuiDrawer;
 import mc.warden.client.gui.base.draw.SlotItemHelper;
 import mc.warden.client.gui.base.screens.ServerScreen;
@@ -34,9 +35,35 @@ public class ArmorSetsScreen extends ServerScreen {
 		syncGridSlotPositions();
 	}
 
+	@Override
+	protected void containerTick() {
+		super.containerTick();
+		if (isArmorTitle()) return;
+
+		int total = getContainerSlotCount();
+		for (int col = 0; col < GRID_COLS; col++) {
+			int toggleSlot = GEAR_SLOT_COUNT + col;
+			if (toggleSlot >= total) break;
+			ItemStack toggle = this.menu.getSlot(toggleSlot).getItem();
+			if (!toggle.isEmpty() && SlotItemHelper.itemPath(toggle).equals("lime_dye")) {
+				for (int row = 0; row < 4; row++) {
+					int gearSlot = row * GRID_COLS + col;
+					if (gearSlot < total) {
+						ItemStack gear = this.menu.getSlot(gearSlot).getItem();
+						ProfileCache.setEquipment(row, (gear.isEmpty() || isGlassPane(gear)) ? ItemStack.EMPTY : gear);
+					}
+				}
+				break;
+			}
+		}
+	}
+
+	private boolean isArmorTitle() {
+		return this.title.getString().toLowerCase(Locale.ROOT).contains("armor");
+	}
+
 	private Identifier[] placeholders() {
-		boolean isArmor = this.title.getString().toLowerCase(Locale.ROOT).contains("armor");
-		return isArmor ? SlotItemHelper.ARMOR_PLACEHOLDERS : SlotItemHelper.EQUIPMENT_PLACEHOLDERS;
+		return isArmorTitle() ? SlotItemHelper.ARMOR_PLACEHOLDERS : SlotItemHelper.EQUIPMENT_PLACEHOLDERS;
 	}
 
 	@Override

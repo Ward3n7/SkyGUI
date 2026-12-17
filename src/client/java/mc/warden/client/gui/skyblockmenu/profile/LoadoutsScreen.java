@@ -2,6 +2,7 @@ package mc.warden.client.gui.skyblockmenu.profile;
 
 import mc.warden.client.data.LoadoutStorage;
 import mc.warden.client.data.LoadoutStorage.LoadoutSnapshot;
+import mc.warden.client.data.ProfileCache;
 import mc.warden.client.gui.base.draw.GuiDrawer;
 import mc.warden.client.gui.base.draw.SlotItemHelper;
 import mc.warden.client.gui.base.screens.ServerScreen;
@@ -24,12 +25,12 @@ import java.util.List;
 import java.util.Locale;
 
 public class LoadoutsScreen extends ServerScreen {
-	private static final int UPPER_W = 280;
+	private static final int UPPER_W = 344;
 	private static final int CARD_COLS = 4;
-	private static final int CARD_W = 60;
-	private static final int CARD_H = 84;
-	private static final int CARD_GAP = 3;
-	private static final int CELL = 14;
+	private static final int CARD_W = 74;
+	private static final int CARD_H = 104;
+	private static final int CARD_GAP = 4;
+	private static final int CELL = 17;
 	private static final int SCROLLBAR_W = 6;
 
 	private static final int PREV_PAGE_SLOT = 17;
@@ -46,7 +47,7 @@ public class LoadoutsScreen extends ServerScreen {
 	private final SlimScrollbar scrollbar = new SlimScrollbar(false);
 
 	public LoadoutsScreen(AbstractContainerMenu menu, Inventory playerInventory, Component title) {
-		super(menu, playerInventory, title, 5, UTILITY_BAR_EXTRA_HEIGHT);
+		super(menu, playerInventory, title, 6, UTILITY_BAR_EXTRA_HEIGHT);
 	}
 
 	public static boolean matchesTitle(String lowerTitle) {
@@ -130,17 +131,17 @@ public class LoadoutsScreen extends ServerScreen {
 			int mouseX,
 			int mouseY
 	) {
-		String titleText = this.font.plainSubstrByWidth(name, Math.round((CARD_W - 6) / 0.66F));
-		GuiDrawer.drawCenteredScaledText(graphics, this.font, titleText, cx + CARD_W / 2, cy + 3, 0.66F, active ? 0xFF55FF55 : 0xFFFFFFFF, true);
+		String titleText = this.font.plainSubstrByWidth(name, Math.round((CARD_W - 8) / 0.85F));
+		GuiDrawer.drawCenteredScaledText(graphics, this.font, titleText, cx + CARD_W / 2, cy + 4, 0.85F, active ? 0xFF55FF55 : 0xFFFFFFFF, true);
 
 		ItemStack hovered = ItemStack.EMPTY;
 		int gridX = cx + (CARD_W - 3 * CELL) / 2;
-		int gridY = cy + 11;
+		int gridY = cy + 14;
 
 		if (snapshot == null) {
-			GuiDrawer.drawCenteredScaledText(graphics, this.font, "Equip", cx + CARD_W / 2, cy + 28, 0.68F, 0xFFFFCC55, true);
-			GuiDrawer.drawCenteredScaledText(graphics, this.font, "loadout", cx + CARD_W / 2, cy + 36, 0.68F, 0xFFFFCC55, true);
-			GuiDrawer.drawCenteredScaledText(graphics, this.font, "first", cx + CARD_W / 2, cy + 44, 0.68F, 0xFFFFCC55, true);
+			GuiDrawer.drawCenteredScaledText(graphics, this.font, "Equip", cx + CARD_W / 2, cy + 34, 0.85F, 0xFFFFCC55, true);
+			GuiDrawer.drawCenteredScaledText(graphics, this.font, "loadout", cx + CARD_W / 2, cy + 44, 0.85F, 0xFFFFCC55, true);
+			GuiDrawer.drawCenteredScaledText(graphics, this.font, "first", cx + CARD_W / 2, cy + 54, 0.85F, 0xFFFFCC55, true);
 		} else {
 			ItemStack[] items = snapshot.items();
 			for (int col = 0; col < 3; col++) {
@@ -151,7 +152,7 @@ public class LoadoutsScreen extends ServerScreen {
 					GuiDrawer.drawRecessedBox(graphics, sx, sy, CELL, CELL);
 					ItemStack item = items[idx];
 					if (item != null && !item.isEmpty() && !isGlassPane(item)) {
-						GuiDrawer.drawScaledItem(graphics, item, sx + 1, sy + 1, 0.75F);
+						GuiDrawer.drawScaledItem(graphics, item, sx + 1, sy + 1, 0.90F);
 						if (isInside(mouseX, mouseY, sx, sy, CELL, CELL)) {
 							hovered = item;
 						}
@@ -164,7 +165,7 @@ public class LoadoutsScreen extends ServerScreen {
 			GuiDrawer.drawRecessedBox(graphics, petX, petY, CELL, CELL);
 			ItemStack pet = items[12];
 			if (pet != null && !pet.isEmpty() && !isGlassPane(pet)) {
-				GuiDrawer.drawScaledItem(graphics, pet, petX + 1, petY + 1, 0.75F);
+				GuiDrawer.drawScaledItem(graphics, pet, petX + 1, petY + 1, 0.90F);
 				if (isInside(mouseX, mouseY, petX, petY, CELL, CELL)) {
 					hovered = pet;
 				}
@@ -173,9 +174,9 @@ public class LoadoutsScreen extends ServerScreen {
 
 		int editX = editBtnX(cx);
 		int editY = editBtnY(cy);
-		boolean editHovered = isInside(mouseX, mouseY, editX, editY, editBtnW(), 13);
-		GuiDrawer.drawRaisedButton(graphics, editX, editY, editBtnW(), 13, editHovered);
-		GuiDrawer.drawCenteredScaledText(graphics, this.font, "Edit", editX + editBtnW() / 2, editY + 4, 0.68F, 0xFFFFFFFF, true);
+		boolean editHovered = isInside(mouseX, mouseY, editX, editY, editBtnW(), 16);
+		GuiDrawer.drawRaisedButton(graphics, editX, editY, editBtnW(), 16, editHovered);
+		GuiDrawer.drawCenteredScaledText(graphics, this.font, "Edit", editX + editBtnW() / 2, editY + 5, 0.85F, 0xFFFFFFFF, true);
 
 		return hovered;
 	}
@@ -190,24 +191,24 @@ public class LoadoutsScreen extends ServerScreen {
 		String baseName = name.replaceAll("(?i)\\s*lock(ed)?\\s*$", "").trim();
 		String header = (baseName.isEmpty() ? name : baseName) + " is Locked";
 
-		float titleScale = 0.50F;
-		int titleMaxW = Math.round((CARD_W - 6) / titleScale);
+		float titleScale = 0.68F;
+		int titleMaxW = Math.round((CARD_W - 8) / titleScale);
 		String titleText = this.font.plainSubstrByWidth(header, titleMaxW);
-		GuiDrawer.drawCenteredScaledText(graphics, this.font, titleText, cx + CARD_W / 2, cy + 4, titleScale, 0xFFFF6B6B, true);
+		GuiDrawer.drawCenteredScaledText(graphics, this.font, titleText, cx + CARD_W / 2, cy + 5, titleScale, 0xFFFF6B6B, true);
 
 		Component rankMsg = buildRankUnlockMessage(baseName);
-		float scale = 0.54F;
-		int maxScaledW = Math.round((CARD_W - 8) / scale);
-		int lineY = cy + 20;
+		float scale = 0.72F;
+		int maxScaledW = Math.round((CARD_W - 10) / scale);
+		int lineY = cy + 24;
 
 		Component body = rankMsg != null
 				? rankMsg
 				: Component.literal("Requires Profile Upgrade to unlock").withStyle(ChatFormatting.GRAY);
 		for (FormattedCharSequence wrapped : this.font.split(body, maxScaledW)) {
-			if (lineY > cy + CARD_H - 7) break;
+			if (lineY > cy + CARD_H - 9) break;
 			float x = cx + (CARD_W - this.font.width(wrapped) * scale) / 2.0F;
 			GuiDrawer.drawScaledText(graphics, this.font, wrapped, x, lineY, scale, 0xFFD0D0D0, true);
-			lineY += 7;
+			lineY += 9;
 		}
 		return ItemStack.EMPTY;
 	}
@@ -273,7 +274,7 @@ public class LoadoutsScreen extends ServerScreen {
 			int cy = cardY();
 			boolean locked = isLockedLoadout(this.menu.getSlot(serverSlot).getItem());
 
-			if (!locked && isInside(mx, my, editBtnX(cx), editBtnY(cy), editBtnW(), 13)) {
+			if (!locked && isInside(mx, my, editBtnX(cx), editBtnY(cy), editBtnW(), 16)) {
 				String cleanName = LoadoutStorage.cleanDisplayName(this.menu.getSlot(serverSlot).getItem().getHoverName().getString());
 				lastEditedLoadoutTitle = cleanName.trim().toLowerCase(Locale.ROOT);
 				playClickSound();
@@ -340,6 +341,12 @@ public class LoadoutsScreen extends ServerScreen {
 			live[i] = (s.isEmpty() || isGlassPane(s)) ? ItemStack.EMPTY : s;
 		}
 		LoadoutStorage.syncIfChanged(loadoutKey(activeSlot), activeName, live);
+		for (int i = 0; i < 4; i++) {
+			ProfileCache.setEquipment(i, live[4 + i]);
+		}
+		if (!live[12].isEmpty()) {
+			ProfileCache.setActivePet(live[12]);
+		}
 	}
 
 	private List<Integer> collectLoadoutSlots() {
@@ -409,6 +416,6 @@ public class LoadoutsScreen extends ServerScreen {
 
 	private int cardY() {return boxY() + (this.contentHeight - CARD_H) / 2;}
 	private static int editBtnX(int cardX) {return cardX + (CARD_W - 3 * CELL) / 2 + CELL + 2;}
-	private static int editBtnY(int cardY) {return cardY + 11 + 4 * CELL + 2;}
+	private static int editBtnY(int cardY) {return cardY + 14 + 4 * CELL + 2;}
 	private static int editBtnW() {return 2 * CELL - 2;}
 }

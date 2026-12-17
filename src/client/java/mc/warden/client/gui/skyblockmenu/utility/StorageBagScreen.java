@@ -43,6 +43,11 @@ public class StorageBagScreen extends SearchableScreen {
 	}
 
 	@Override
+	protected void syncContainerSlotPositions() {
+		syncGridSlotPositions();
+	}
+
+	@Override
 	protected ItemStack renderContentSlots(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		ItemStack hovered = ItemStack.EMPTY;
 		int total = getContainerSlotCount();

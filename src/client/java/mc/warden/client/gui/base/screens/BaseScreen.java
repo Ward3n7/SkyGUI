@@ -5,13 +5,14 @@ import mc.warden.client.gui.base.widgets.GridButton;
 import mc.warden.client.gui.base.widgets.SideTab;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
@@ -21,7 +22,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import java.util.List;
 
-public abstract class BaseScreen extends AbstractContainerScreen<AbstractContainerMenu> {
+public abstract class BaseScreen extends ContainerScreen {
 	protected static final int PANEL_WIDTH = 176;
 	protected static final int CONTENT_X_OFFSET = 7;
 	protected static final int CONTENT_Y_OFFSET = 14;
@@ -64,11 +65,12 @@ public abstract class BaseScreen extends AbstractContainerScreen<AbstractContain
 	private ItemStack lastHoveredInvStack = ItemStack.EMPTY;
 
 	protected BaseScreen(AbstractContainerMenu menu, Inventory playerInventory, Component title, int gridRows, int extraMiddleHeight) {
-		super(menu, playerInventory, title, PANEL_WIDTH, computePanelHeight(gridRows, extraMiddleHeight));
+		super((ChestMenu) menu, playerInventory, title);
 		this.gridRows = Math.max(1, gridRows);
 		this.contentHeight = this.gridRows * SLOT_SIZE + GRID_TOP_PADDING * 2;
 		this.invYOffset = CONTENT_Y_OFFSET + this.contentHeight + INV_SECTION_GAP + extraMiddleHeight;
 		this.panelHeight = this.invYOffset + INV_BOTTOM_HEIGHT;
+		this.imageHeight = this.panelHeight;
 	}
 
 	private static int computePanelHeight(int gridRows, int extraMiddleHeight) {
@@ -150,6 +152,7 @@ public abstract class BaseScreen extends AbstractContainerScreen<AbstractContain
 
 	@Override
 	protected void init() {
+		super.init();
 		this.panelX = (this.width - PANEL_WIDTH) / 2;
 		this.panelY = (this.height - this.panelHeight) / 2;
 		this.leftPos = this.panelX;
@@ -410,6 +413,11 @@ public abstract class BaseScreen extends AbstractContainerScreen<AbstractContain
 		double my = event.y();
 		int button = event.button();
 
+		if (!isInside(mx, my, this.panelX - TAB_WIDTH, this.panelY, PANEL_WIDTH + TAB_WIDTH * 2, this.panelHeight)
+				&& super.mouseClicked(event, doubleClick)) {
+			return true;
+		}
+
 		if (button == 0) {
 			// Side tabs
 			SideTab clickedTab = findHoveredTab(mx, my);
@@ -451,7 +459,22 @@ public abstract class BaseScreen extends AbstractContainerScreen<AbstractContain
 			}
 		}
 
-		return false;
+		return super.mouseClicked(event, doubleClick);
+	}
+
+	@Override
+	protected void slotClicked(Slot slot, int slotId, int mouseButton, ContainerInput type) {
+		AbstractContainerMenu menu = getActiveMenu();
+		int containerSlots = menu != null ? Math.max(0, menu.slots.size() - PLAYER_INV_SLOTS) : 0;
+		if (slot != null && slot.index >= 0 && slot.index < containerSlots) {
+			ItemStack beforeSlot = slot.getItem().copy();
+			ItemStack beforeCarried = menu.getCarried().copy();
+			super.slotClicked(slot, slotId, mouseButton, type);
+			slot.set(beforeSlot);
+			menu.setCarried(beforeCarried);
+			return;
+		}
+		super.slotClicked(slot, slotId, mouseButton, type);
 	}
 
 	protected boolean handleContentSlotClick(double mx, double my, int button, boolean shiftDown) {return false;}

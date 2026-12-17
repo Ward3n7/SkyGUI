@@ -30,9 +30,10 @@ public class PetsScreen extends SearchableScreen {
 	}
 
 	public static boolean matchesTitle(String lowerTitle) {
-		return lowerTitle.equals("pets")
+		return !lowerTitle.equals("offer pets")
+				&& (lowerTitle.equals("pets")
 				|| lowerTitle.endsWith(" pets")
-				|| lowerTitle.startsWith("pets ");
+				|| lowerTitle.startsWith("pets "));
 	}
 
 	@Override

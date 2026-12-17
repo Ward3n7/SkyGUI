@@ -11,6 +11,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -77,6 +78,10 @@ public abstract class ChestGridScreen extends ContainerScreen {
 		return false;
 	}
 
+	protected boolean isInputSlot(int slotIndex) {
+		return false;
+	}
+
 	protected List<Integer> getUtilitySlots() {
 		if (!this.useUtilityBar) {
 			return List.of();
@@ -107,7 +112,7 @@ public abstract class ChestGridScreen extends ContainerScreen {
 
 	@Override
 	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		this.extractTransparentBackground(graphics);
+		super.extractBackground(graphics, mouseX, mouseY, delta);
 
 		GuiDrawer.drawPanelBackground(graphics, this.leftPos, this.topPos, this.imageWidth, this.imageHeight);
 		int contentX = this.leftPos + CONTENT_X_OFFSET;
@@ -173,17 +178,20 @@ public abstract class ChestGridScreen extends ContainerScreen {
 				}
 			}
 		}
-		Slot target = this.hoveredSlot;
-		if (target != null && target.index >= 0 && target.index < getContainerSlotCount()
-				&& (this.useUtilityBar || (!target.getItem().isEmpty() && this.menu.getCarried().isEmpty()))) {
-			ItemStack beforeSlot = target.getItem().copy();
-			ItemStack beforeCarried = this.menu.getCarried().copy();
-			boolean result = super.mouseClicked(event, doubleClick);
-			target.set(beforeSlot);
-			this.menu.setCarried(beforeCarried);
-			return result;
-		}
 		return super.mouseClicked(event, doubleClick);
+	}
+
+	@Override
+	protected void slotClicked(Slot slot, int slotId, int mouseButton, ContainerInput type) {
+		if (slot != null && slot.index >= 0 && slot.index < getContainerSlotCount() && !isInputSlot(slot.index)) {
+			ItemStack beforeSlot = slot.getItem().copy();
+			ItemStack beforeCarried = this.menu.getCarried().copy();
+			super.slotClicked(slot, slotId, mouseButton, type);
+			slot.set(beforeSlot);
+			this.menu.setCarried(beforeCarried);
+			return;
+		}
+		super.slotClicked(slot, slotId, mouseButton, type);
 	}
 
 	protected final void syncSlotPositions() {

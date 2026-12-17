@@ -23,7 +23,10 @@ import java.util.Set;
  */
 public final class SkyGuiConfig {
 	public static final String MOD_NAME = "SkyGUI";
-	public static final String MOD_VERSION = "26.3-Beta-0.0.1";
+	public static final String MOD_VERSION = FabricLoader.getInstance()
+			.getModContainer("skygui")
+			.map(mod -> mod.getMetadata().getVersion().getFriendlyString())
+			.orElse("0.0.2");
 
 	public enum GuiStyle {
 		STYLED("Styled"),

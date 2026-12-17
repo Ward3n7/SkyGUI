@@ -8,11 +8,40 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 
 public class UniversalServerScreen extends ChestGridScreen {
+	private final Set<Integer> inputSlots = new HashSet<>();
+
 	public UniversalServerScreen(AbstractContainerMenu menu, Inventory playerInventory, Component title) {
 		super(menu, playerInventory, title, 0, false);
+	}
+
+	protected UniversalServerScreen(AbstractContainerMenu menu, Inventory playerInventory, Component title, boolean useUtilityBar, int... inputSlots) {
+		super(menu, playerInventory, title, useUtilityBar ? UTILITY_BAR_EXTRA_HEIGHT : 0, useUtilityBar);
+		for (int slot : inputSlots) {
+			this.inputSlots.add(slot);
+		}
+	}
+
+	public static UniversalServerScreen withUtilityBar(AbstractContainerMenu menu, Inventory playerInventory, Component title) {
+		return new UniversalServerScreen(menu, playerInventory, title, true);
+	}
+
+	public static UniversalServerScreen withInputAndUtilityBar(AbstractContainerMenu menu, Inventory playerInventory, Component title, int... inputSlots) {
+		return new UniversalServerScreen(menu, playerInventory, title, true, inputSlots);
+	}
+
+	@Override
+	protected boolean includeEmptySlot(int slot) {
+		return this.inputSlots.contains(slot);
+	}
+
+	@Override
+	protected boolean isInputSlot(int slotIndex) {
+		return this.inputSlots.contains(slotIndex);
 	}
 
 	public static boolean isUniversalMenu(AbstractContainerMenu menu) {

@@ -83,7 +83,9 @@ public final class ScreenRouter {
 		});
 
 		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-			if (screen instanceof ContainerScreen containerScreen && !(screen instanceof ChestGridScreen)) {
+			if (screen instanceof ContainerScreen containerScreen
+					&& !(screen instanceof BaseScreen)
+					&& !(screen instanceof ChestGridScreen)) {
 				tryApplyMenuFallback(client, containerScreen);
 			}
 		});
@@ -93,9 +95,15 @@ public final class ScreenRouter {
 				return;
 			}
 
-			if (screen instanceof ContainerScreen containerScreen && !(screen instanceof ChestGridScreen)) {
+			if (screen instanceof ContainerScreen containerScreen
+					&& !(screen instanceof BaseScreen)
+					&& !(screen instanceof ChestGridScreen)) {
 				SignSearchBridge.clearAwaitingResult();
 				String lowerTitle = containerScreen.getTitle().getString().toLowerCase(Locale.ROOT);
+				if (isExcludedTitle(lowerTitle)) {
+					activeFlowRoute = null;
+					return;
+				}
 				Route matched = findMatchingRoute(lowerTitle);
 				if (matched == null) {
 					matched = activeFlowRoute;
@@ -121,11 +129,12 @@ public final class ScreenRouter {
 	}
 
 	private static void tryApplyMenuFallback(Minecraft client, ContainerScreen containerScreen) {
-		if (client.player == null || client.gui.screen() != containerScreen || containerScreen instanceof ChestGridScreen) {
+		if (client.player == null || client.gui.screen() != containerScreen
+				|| containerScreen instanceof BaseScreen || containerScreen instanceof ChestGridScreen) {
 			return;
 		}
 		String lowerTitle = containerScreen.getTitle().getString().toLowerCase(Locale.ROOT);
-		if (findMatchingRoute(lowerTitle) != null) {
+		if (isExcludedTitle(lowerTitle) || findMatchingRoute(lowerTitle) != null) {
 			return;
 		}
 		for (MenuFallback fallback : MENU_FALLBACKS) {
@@ -140,6 +149,10 @@ public final class ScreenRouter {
 				break;
 			}
 		}
+	}
+
+	private static boolean isExcludedTitle(String lowerTitle) {
+		return lowerTitle.contains("chocolate");
 	}
 
 	private static Route findMatchingRoute(String lowerTitle) {
