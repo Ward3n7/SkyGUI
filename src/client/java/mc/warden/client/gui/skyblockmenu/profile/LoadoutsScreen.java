@@ -95,7 +95,7 @@ public class LoadoutsScreen extends ServerScreen {
 			String name = LoadoutStorage.cleanDisplayName(slotStack.getHoverName().getString());
 			boolean locked = isLockedLoadout(slotStack);
 			boolean active = !locked && isSelectedLoadout(slotStack);
-			LoadoutSnapshot snapshot = locked ? null : LoadoutStorage.getByKey(loadoutKey(serverSlot));
+			LoadoutSnapshot snapshot = locked ? null : LoadoutStorage.getByKey(loadoutKey(serverSlot, name));
 
 			boolean cardHovered = isInside(mouseX, mouseY, cx, cy, CARD_W, CARD_H);
 			GuiDrawer.drawRaisedButton(graphics, cx, cy, CARD_W, CARD_H, cardHovered || active);
@@ -336,11 +336,19 @@ public class LoadoutsScreen extends ServerScreen {
 		if (activeSlot < 0) return;
 
 		ItemStack[] live = new ItemStack[LoadoutStorage.SLOT_COUNT];
+		boolean anyItem = false;
 		for (int i = 0; i < PREVIEW_SLOTS.length; i++) {
 			ItemStack s = this.menu.getSlot(PREVIEW_SLOTS[i]).getItem();
-			live[i] = (s.isEmpty() || isGlassPane(s)) ? ItemStack.EMPTY : s;
+			if (!s.isEmpty() && !isGlassPane(s)) {
+				live[i] = s;
+				anyItem = true;
+			} else {
+				live[i] = ItemStack.EMPTY;
+			}
 		}
-		LoadoutStorage.syncIfChanged(loadoutKey(activeSlot), activeName, live);
+		if (!anyItem) return;
+
+		LoadoutStorage.syncIfChanged(loadoutKey(activeSlot, activeName), activeName, live);
 		for (int i = 0; i < 4; i++) {
 			ProfileCache.setEquipment(i, live[4 + i]);
 		}
@@ -383,7 +391,7 @@ public class LoadoutsScreen extends ServerScreen {
 		return slots;
 	}
 
-	private String loadoutKey(int serverSlot) {
+	private String loadoutKey(int serverSlot, String rawName) {
 		String rawTitle = this.title.getString().trim();
 		int page = 1;
 		if (rawTitle.startsWith("(") && rawTitle.contains("/")) {
@@ -393,14 +401,25 @@ public class LoadoutsScreen extends ServerScreen {
 				page = 1;
 			}
 		}
-		return "page_" + page + "_slot_" + serverSlot;
+		String player = (this.minecraft != null && this.minecraft.player != null)
+				? LoadoutStorage.sanitizeKey(this.minecraft.player.getGameProfile().name())
+				: "default";
+		String nameKey = LoadoutStorage.sanitizeKey(rawName);
+		return player + "_p" + page + "_s" + serverSlot + "_" + nameKey;
 	}
 
 	private static boolean isSelectedLoadout(ItemStack stack) {
-		if (SlotItemHelper.hasLoreContaining(stack, "currently selected", "currently equipped", "selected loadout")) {
+		if (SlotItemHelper.hasLoreContaining(stack, "currently selected")
+				|| SlotItemHelper.hasLoreContaining(stack, "currently equipped")
+				|| SlotItemHelper.hasLoreContaining(stack, "selected loadout")
+				|| SlotItemHelper.hasLoreContaining(stack, "already equipped")) {
 			return true;
 		}
-		return !SlotItemHelper.hasLoreContaining(stack, "left-click to equip");
+		if (!stack.has(net.minecraft.core.component.DataComponents.LORE)) {
+			return false;
+		}
+		return !SlotItemHelper.hasLoreContaining(stack, "left-click to equip")
+				&& !SlotItemHelper.hasLoreContaining(stack, "click to equip");
 	}
 
 	private int boxX() {return wideBoxX(UPPER_W);}

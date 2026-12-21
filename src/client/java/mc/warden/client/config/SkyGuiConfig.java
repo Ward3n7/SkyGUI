@@ -145,7 +145,8 @@ public final class SkyGuiConfig {
 	}
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("skygui.json");
+	private static final Path LEGACY_CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("skygui.json");
+	private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("skygui").resolve("config.json");
 	private static final Map<ScreenOption, GuiStyle> STYLES = new EnumMap<>(ScreenOption.class);
 
 	static {
@@ -206,6 +207,14 @@ public final class SkyGuiConfig {
 	}
 
 	public static void load() {
+		if (!Files.exists(CONFIG_PATH) && Files.exists(LEGACY_CONFIG_PATH)) {
+			try {
+				Files.createDirectories(CONFIG_PATH.getParent());
+				Files.move(LEGACY_CONFIG_PATH, CONFIG_PATH);
+			} catch (IOException e) {
+				SkyGUI.LOGGER.warn("Failed migrating legacy skygui.json to config/skygui/config.json", e);
+			}
+		}
 		if (!Files.exists(CONFIG_PATH)) {
 			save();
 			return;

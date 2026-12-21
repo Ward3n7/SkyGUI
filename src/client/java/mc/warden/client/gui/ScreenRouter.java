@@ -1,5 +1,6 @@
 package mc.warden.client.gui;
 
+import mc.warden.SkyGUI;
 import mc.warden.client.gui.base.widgets.NumberInputScreen;
 import mc.warden.client.gui.base.screens.BaseScreen;
 import mc.warden.client.gui.base.screens.ChestGridScreen;
@@ -12,6 +13,7 @@ import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,6 +42,7 @@ public final class ScreenRouter {
 	private static final List<Route> ROUTES = new ArrayList<>();
 	private static final List<MenuFallback> MENU_FALLBACKS = new ArrayList<>();
 	private static Route activeFlowRoute = null;
+	private static volatile AbstractContainerMenu bypassedMenu = null;
 
 	private ScreenRouter() {}
 
@@ -72,11 +75,45 @@ public final class ScreenRouter {
 		return activeFlowRoute != null;
 	}
 
+	public static Screen createForFixture(AbstractContainerMenu menu, Inventory playerInventory, Component title) {
+		String lowerTitle = title.getString().toLowerCase(Locale.ROOT);
+		if (isExcludedTitle(lowerTitle)) {
+			return null;
+		}
+		Route matched = findMatchingRoute(lowerTitle);
+		if (matched != null && matched.enabled().getAsBoolean()) {
+			return matched.factory().create(menu, playerInventory, title);
+		}
+		for (MenuFallback fallback : MENU_FALLBACKS) {
+			if (fallback.route().enabled().getAsBoolean() && fallback.detector().test(menu)) {
+				return fallback.route().factory().create(menu, playerInventory, title);
+			}
+		}
+		return null;
+	}
+
+	public static void fallbackToVanilla(
+			Minecraft client,
+			AbstractContainerMenu menu,
+			Component title,
+			String screenName,
+			Throwable error
+	) {
+		String titleText = title != null ? title.getString() : "<unknown>";
+		SkyGUI.LOGGER.error("SkyGUI screen {} failed on '{}' — falling back to vanilla", screenName, titleText, error);
+		activeFlowRoute = null;
+		bypassedMenu = menu;
+		if (client != null && client.player != null && menu instanceof ChestMenu chestMenu) {
+			client.gui.setScreen(new ContainerScreen(chestMenu, client.player.getInventory(), title));
+		}
+	}
+
 	public static void init() {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			SignSearchBridge.tick();
 			if (client.gui.screen() == null && !SignSearchBridge.hasPendingSearch()) {
 				activeFlowRoute = null;
+				bypassedMenu = null;
 			} else if (client.gui.screen() != null && client.gui.screen().getClass() == ContainerScreen.class) {
 				tryApplyMenuFallback(client, (ContainerScreen) client.gui.screen());
 			}
@@ -95,6 +132,9 @@ public final class ScreenRouter {
 
 			if (screen.getClass() == ContainerScreen.class) {
 				ContainerScreen containerScreen = (ContainerScreen) screen;
+				if (containerScreen.getMenu() == bypassedMenu) {
+					return;
+				}
 				SignSearchBridge.clearAwaitingResult();
 				String lowerTitle = containerScreen.getTitle().getString().toLowerCase(Locale.ROOT);
 				if (isExcludedTitle(lowerTitle)) {
@@ -127,6 +167,7 @@ public final class ScreenRouter {
 
 	private static void tryApplyMenuFallback(Minecraft client, ContainerScreen containerScreen) {
 		if (client.player == null || client.gui.screen() != containerScreen
+				|| containerScreen.getMenu() == bypassedMenu
 				|| containerScreen instanceof BaseScreen || containerScreen instanceof ChestGridScreen) {
 			return;
 		}

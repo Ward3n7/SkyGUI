@@ -4,6 +4,8 @@ import mc.warden.client.config.SkyGuiConfig;
 import mc.warden.client.config.SkyGuiConfig.ScreenOption;
 import mc.warden.client.config.SkyGuiConfigScreen;
 import mc.warden.client.data.ProfileCache;
+import mc.warden.client.debug.MenuFixtureDumper;
+import mc.warden.client.debug.MenuGalleryManager;
 import mc.warden.client.gui.ScreenRouter;
 import mc.warden.client.gui.SignSearchBridge;
 import mc.warden.client.gui.auction.AuctionCatalog;
@@ -37,6 +39,8 @@ public class SkyGUIClient implements ClientModInitializer {
 		SkyGuiConfig.load();
 		ProfileCache.registerListeners();
 		SignSearchBridge.register();
+		MenuFixtureDumper.registerListeners();
+		MenuGalleryManager.registerListeners();
 
 		ScreenRouter.register(BazaarScreen::matchesTitle, BazaarScreen::new, true, () -> SkyGuiConfig.isStyled(ScreenOption.BAZAAR));
 		ScreenRouter.register(AuctionScreen::matchesTitle, AuctionScreen::new, true, () -> SkyGuiConfig.isStyled(ScreenOption.AUCTION));
@@ -91,11 +95,36 @@ public class SkyGUIClient implements ClientModInitializer {
 		ScreenRouter.init();
 
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
-				dispatcher.register(ClientCommands.literal("skygui").executes(ctx -> {
-					var client = ctx.getSource().getClient();
-					client.execute(() -> client.gui.setScreen(new SkyGuiConfigScreen(null)));
-					return 1;
-				}))
+				dispatcher.register(ClientCommands.literal("skygui")
+						.executes(ctx -> {
+							var client = ctx.getSource().getClient();
+							client.execute(() -> client.gui.setScreen(new SkyGuiConfigScreen(null)));
+							return 1;
+						})
+						.then(ClientCommands.literal("dump").executes(ctx -> {
+							var client = ctx.getSource().getClient();
+							client.execute(() -> {
+								try {
+									var saved = MenuFixtureDumper.dumpLastMenu(client);
+									if (saved != null && client.player != null) {
+										client.player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("[SkyGUI] Saved fixture: " + saved.getFileName()));
+									} else if (client.player != null) {
+										client.player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("[SkyGUI] Open a chest menu first, then run /skygui dump"));
+									}
+								} catch (Exception e) {
+									if (client.player != null) {
+										client.player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("[SkyGUI] Failed to dump fixture: " + e.getMessage()));
+									}
+								}
+							});
+							return 1;
+						}))
+						.then(ClientCommands.literal("gallery").executes(ctx -> {
+							var client = ctx.getSource().getClient();
+							client.execute(() -> MenuGalleryManager.openGallery(client));
+							return 1;
+						}))
+				)
 		);
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {

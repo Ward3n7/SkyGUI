@@ -43,8 +43,21 @@ public final class ItemCatalog {
 
 	public ItemCatalog(String catalogFileName, String recentFileName) {
 		Path configDir = FabricLoader.getInstance().getConfigDir();
-		this.catalogFile = configDir.resolve(catalogFileName);
-		this.recentFile = configDir.resolve(recentFileName);
+		Path targetDir = configDir.resolve("skygui").resolve("catalogs");
+		this.catalogFile = migrateIfNeeded(configDir.resolve(catalogFileName), targetDir.resolve(catalogFileName));
+		this.recentFile = migrateIfNeeded(configDir.resolve(recentFileName), targetDir.resolve(recentFileName));
+	}
+
+	private static Path migrateIfNeeded(Path legacyPath, Path targetPath) {
+		if (!Files.exists(targetPath) && Files.exists(legacyPath)) {
+			try {
+				Files.createDirectories(targetPath.getParent());
+				Files.move(legacyPath, targetPath);
+			} catch (IOException e) {
+				SkyGUI.LOGGER.warn("Failed migrating {} to {}", legacyPath, targetPath, e);
+			}
+		}
+		return targetPath;
 	}
 
 	public void seed(Item item, String name) {

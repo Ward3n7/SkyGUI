@@ -1,5 +1,7 @@
 package mc.warden.client.gui.base.screens;
 
+import mc.warden.client.debug.MenuFixtureDumper;
+import mc.warden.client.gui.ScreenRouter;
 import mc.warden.client.gui.base.draw.GuiDrawer;
 import mc.warden.client.gui.base.draw.SlotItemHelper;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -106,47 +108,76 @@ public abstract class ChestGridScreen extends ContainerScreen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		syncSlotPositions();
-		super.extractRenderState(graphics, mouseX, mouseY, delta);
+		try {
+			syncSlotPositions();
+			super.extractRenderState(graphics, mouseX, mouseY, delta);
+		} catch (RuntimeException e) {
+			ScreenRouter.fallbackToVanilla(this.minecraft, this.menu, this.title, getClass().getSimpleName(), e);
+		}
 	}
 
 	@Override
 	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		super.extractBackground(graphics, mouseX, mouseY, delta);
+		try {
+			super.extractBackground(graphics, mouseX, mouseY, delta);
 
-		GuiDrawer.drawPanelBackground(graphics, this.leftPos, this.topPos, this.imageWidth, this.imageHeight);
-		int contentX = this.leftPos + CONTENT_X_OFFSET;
-		int contentY = this.topPos + CONTENT_Y_OFFSET;
-		GuiDrawer.drawRecessedBox(graphics, contentX, contentY, CONTENT_WIDTH, this.contentHeight);
-		graphics.text(this.font, this.title, this.leftPos + 8, this.topPos + 5, HEADER_TEXT_COLOR, false);
-		GuiDrawer.drawPlayerInventoryBackground(graphics, this.leftPos, this.topPos + this.invYOffset);
+			GuiDrawer.drawPanelBackground(graphics, this.leftPos, this.topPos, this.imageWidth, this.imageHeight);
+			int contentX = this.leftPos + CONTENT_X_OFFSET;
+			int contentY = this.topPos + CONTENT_Y_OFFSET;
+			GuiDrawer.drawRecessedBox(graphics, contentX, contentY, CONTENT_WIDTH, this.contentHeight);
+			graphics.text(this.font, this.title, this.leftPos + 8, this.topPos + 5, HEADER_TEXT_COLOR, false);
+			drawDebugButton(graphics, mouseX, mouseY);
+			GuiDrawer.drawPlayerInventoryBackground(graphics, this.leftPos, this.topPos + this.invYOffset);
 
-		int upperEnd = this.useUtilityBar
-				? Math.max(0, getContainerSlotCount() - UTILITY_ROW_SLOTS)
-				: getContainerSlotCount();
-		for (int i = 0; i < upperEnd; i++) {
-			Slot slot = this.menu.getSlot(i);
-			if (slot.x >= 0) {
-				GuiDrawer.drawRecessedBox(
-						graphics,
-						this.leftPos + slot.x - SLOT_PADDING,
-						this.topPos + slot.y - SLOT_PADDING,
-						SLOT_SIZE,
-						SLOT_SIZE
-				);
+			int upperEnd = this.useUtilityBar
+					? Math.max(0, getContainerSlotCount() - UTILITY_ROW_SLOTS)
+					: getContainerSlotCount();
+			for (int i = 0; i < upperEnd; i++) {
+				Slot slot = this.menu.getSlot(i);
+				if (slot.x >= 0) {
+					GuiDrawer.drawRecessedBox(
+							graphics,
+							this.leftPos + slot.x - SLOT_PADDING,
+							this.topPos + slot.y - SLOT_PADDING,
+							SLOT_SIZE,
+							SLOT_SIZE
+					);
+				}
 			}
+
+			List<Integer> utilSlots = getUtilitySlots();
+			if (!utilSlots.isEmpty()) {
+				int barX = utilityBarX(utilSlots.size());
+				int barY = utilityBarY();
+				for (int i = 0; i < utilSlots.size(); i++) {
+					int bx = barX + i * (UTILITY_BTN_SIZE + UTILITY_BTN_GAP);
+					boolean hovered = mouseX >= bx && mouseX < bx + UTILITY_BTN_SIZE
+							&& mouseY >= barY && mouseY < barY + UTILITY_BTN_SIZE;
+					GuiDrawer.drawRaisedButton(graphics, bx, barY, UTILITY_BTN_SIZE, UTILITY_BTN_SIZE, hovered);
+				}
+			}
+		} catch (RuntimeException e) {
+			ScreenRouter.fallbackToVanilla(this.minecraft, this.menu, this.title, getClass().getSimpleName(), e);
 		}
+	}
 
-		List<Integer> utilSlots = getUtilitySlots();
-		if (!utilSlots.isEmpty()) {
-			int barX = utilityBarX(utilSlots.size());
-			int barY = utilityBarY();
-			for (int i = 0; i < utilSlots.size(); i++) {
-				int bx = barX + i * (UTILITY_BTN_SIZE + UTILITY_BTN_GAP);
-				boolean hovered = mouseX >= bx && mouseX < bx + UTILITY_BTN_SIZE
-						&& mouseY >= barY && mouseY < barY + UTILITY_BTN_SIZE;
-				GuiDrawer.drawRaisedButton(graphics, bx, barY, UTILITY_BTN_SIZE, UTILITY_BTN_SIZE, hovered);
-			}
+	private int debugButtonX() {
+		return this.leftPos + this.imageWidth - 14;
+	}
+
+	private int debugButtonY() {
+		return this.topPos + 3;
+	}
+
+	private void drawDebugButton(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		int bx = debugButtonX();
+		int by = debugButtonY();
+		boolean hovered = mouseX >= bx && mouseX < bx + 10 && mouseY >= by && mouseY < by + 10;
+		graphics.fill(bx, by, bx + 10, by + 10, hovered ? 0xFF707078 : 0xFF45454C);
+		graphics.outline(bx, by, 10, 10, hovered ? 0xFFFFFFFF : 0xFF2B2B30);
+		GuiDrawer.drawCenteredScaledText(graphics, this.font, "D", bx + 5, by + 2, 0.72F, hovered ? 0xFFFFFFFF : 0xFFD0D0D0, false);
+		if (hovered) {
+			graphics.setTooltipForNextFrame(this.font, Component.literal("Copy Debug Info"), mouseX, mouseY);
 		}
 	}
 
@@ -163,22 +194,37 @@ public abstract class ChestGridScreen extends ContainerScreen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		if (event.button() == 0) {
-			List<Integer> utilSlots = getUtilitySlots();
-			int barX = utilityBarX(utilSlots.size());
-			int barY = utilityBarY();
-			for (int i = 0; i < utilSlots.size(); i++) {
-				int bx = barX + i * (UTILITY_BTN_SIZE + UTILITY_BTN_GAP);
-				if (event.x() >= bx && event.x() < bx + UTILITY_BTN_SIZE
-						&& event.y() >= barY && event.y() < barY + UTILITY_BTN_SIZE) {
+		try {
+			if (event.button() == 0) {
+				int bxDebug = debugButtonX();
+				int byDebug = debugButtonY();
+				if (event.x() >= bxDebug && event.x() < bxDebug + 10
+						&& event.y() >= byDebug && event.y() < byDebug + 10) {
 					if (this.minecraft != null) {
 						this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
 					}
-					break;
+					MenuFixtureDumper.copyToClipboard(this.minecraft, this.menu, this.title);
+					return true;
+				}
+				List<Integer> utilSlots = getUtilitySlots();
+				int barX = utilityBarX(utilSlots.size());
+				int barY = utilityBarY();
+				for (int i = 0; i < utilSlots.size(); i++) {
+					int bx = barX + i * (UTILITY_BTN_SIZE + UTILITY_BTN_GAP);
+					if (event.x() >= bx && event.x() < bx + UTILITY_BTN_SIZE
+							&& event.y() >= barY && event.y() < barY + UTILITY_BTN_SIZE) {
+						if (this.minecraft != null) {
+							this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+						}
+						break;
+					}
 				}
 			}
+			return super.mouseClicked(event, doubleClick);
+		} catch (RuntimeException e) {
+			ScreenRouter.fallbackToVanilla(this.minecraft, this.menu, this.title, getClass().getSimpleName(), e);
+			return true;
 		}
-		return super.mouseClicked(event, doubleClick);
 	}
 
 	@Override

@@ -29,8 +29,10 @@ import java.util.Map;
  */
 public final class ProfileCache {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	private static final Path CACHE_FILE =
+	private static final Path LEGACY_CACHE_FILE =
 			FabricLoader.getInstance().getConfigDir().resolve("skygui-profile-cache.json");
+	private static final Path CACHE_FILE =
+			FabricLoader.getInstance().getConfigDir().resolve("skygui").resolve("profile-cache.json");
 
 	private static final ItemStack[] EQUIPMENT = {
 			ItemStack.EMPTY,
@@ -146,6 +148,14 @@ public final class ProfileCache {
 			return;
 		}
 		loaded = true;
+		if (!Files.exists(CACHE_FILE) && Files.exists(LEGACY_CACHE_FILE)) {
+			try {
+				Files.createDirectories(CACHE_FILE.getParent());
+				Files.move(LEGACY_CACHE_FILE, CACHE_FILE);
+			} catch (IOException e) {
+				SkyGUI.LOGGER.warn("Failed migrating legacy skygui-profile-cache.json", e);
+			}
+		}
 		if (!Files.exists(CACHE_FILE)) {
 			return;
 		}

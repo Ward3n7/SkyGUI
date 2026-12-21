@@ -1,5 +1,7 @@
 package mc.warden.client.gui.base.screens;
 
+import mc.warden.client.debug.MenuFixtureDumper;
+import mc.warden.client.gui.ScreenRouter;
 import mc.warden.client.gui.base.draw.GuiDrawer;
 import mc.warden.client.gui.base.widgets.GridButton;
 import mc.warden.client.gui.base.widgets.SideTab;
@@ -194,26 +196,39 @@ public abstract class BaseScreen extends ContainerScreen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		syncSlotPositions();
-		super.extractRenderState(graphics, mouseX, mouseY, delta);
+		try {
+			syncSlotPositions();
+			super.extractRenderState(graphics, mouseX, mouseY, delta);
+		} catch (RuntimeException e) {
+			ScreenRouter.fallbackToVanilla(this.minecraft, getActiveMenu(), this.title, getClass().getSimpleName(), e);
+		}
 	}
 
 	@Override
 	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		super.extractBackground(graphics, mouseX, mouseY, delta);
-		drawUpperPanelFrame(graphics);
+		try {
+			super.extractBackground(graphics, mouseX, mouseY, delta);
+			drawUpperPanelFrame(graphics);
+			drawDebugButton(graphics, mouseX, mouseY);
+		} catch (RuntimeException e) {
+			ScreenRouter.fallbackToVanilla(this.minecraft, getActiveMenu(), this.title, getClass().getSimpleName(), e);
+		}
 	}
 
 	@Override
 	protected void extractSlots(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(-this.leftPos, -this.topPos);
+		try {
+			graphics.pose().pushMatrix();
+			graphics.pose().translate(-this.leftPos, -this.topPos);
 
-		this.lastHoveredContentStack = renderContentSlots(graphics, mouseX, mouseY);
-		this.lastHoveredButton = this.lastHoveredContentStack.isEmpty() ? drawGridButtons(graphics, mouseX, mouseY) : null;
-		this.lastHoveredInvStack = drawInventoryGrid(graphics, mouseX, mouseY);
+			this.lastHoveredContentStack = renderContentSlots(graphics, mouseX, mouseY);
+			this.lastHoveredButton = this.lastHoveredContentStack.isEmpty() ? drawGridButtons(graphics, mouseX, mouseY) : null;
+			this.lastHoveredInvStack = drawInventoryGrid(graphics, mouseX, mouseY);
 
-		graphics.pose().popMatrix();
+			graphics.pose().popMatrix();
+		} catch (RuntimeException e) {
+			ScreenRouter.fallbackToVanilla(this.minecraft, getActiveMenu(), this.title, getClass().getSimpleName(), e);
+		}
 	}
 
 	@Override
@@ -230,9 +245,28 @@ public abstract class BaseScreen extends ContainerScreen {
 			graphics.setTooltipForNextFrame(this.font, this.lastHoveredButton.label(), mouseX, mouseY);
 		} else if (!this.lastHoveredInvStack.isEmpty()) {
 			graphics.setTooltipForNextFrame(this.font, this.lastHoveredInvStack, mouseX, mouseY);
+		} else if (isInside(mouseX, mouseY, debugButtonX(), debugButtonY(), 10, 10)) {
+			graphics.setTooltipForNextFrame(this.font, Component.literal("Copy Debug Info"), mouseX, mouseY);
 		} else {
 			drawHoveredTabTooltip(graphics, mouseX, mouseY);
 		}
+	}
+
+	private int debugButtonX() {
+		return this.panelX + PANEL_WIDTH - 14;
+	}
+
+	private int debugButtonY() {
+		return this.panelY + 3;
+	}
+
+	private void drawDebugButton(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		int bx = debugButtonX();
+		int by = debugButtonY();
+		boolean hovered = isInside(mouseX, mouseY, bx, by, 10, 10);
+		graphics.fill(bx, by, bx + 10, by + 10, hovered ? 0xFF707078 : 0xFF45454C);
+		graphics.outline(bx, by, 10, 10, hovered ? 0xFFFFFFFF : 0xFF2B2B30);
+		GuiDrawer.drawCenteredScaledText(graphics, this.font, "D", bx + 5, by + 2, 0.72F, hovered ? 0xFFFFFFFF : 0xFFD0D0D0, false);
 	}
 
 	protected final void syncSlotPositions() {
@@ -409,57 +443,68 @@ public abstract class BaseScreen extends ContainerScreen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		double mx = event.x();
-		double my = event.y();
-		int button = event.button();
+		try {
+			double mx = event.x();
+			double my = event.y();
+			int button = event.button();
 
-		if (!isInside(mx, my, this.panelX - TAB_WIDTH, this.panelY, PANEL_WIDTH + TAB_WIDTH * 2, this.panelHeight)
-				&& super.mouseClicked(event, doubleClick)) {
-			return true;
-		}
-
-		if (button == 0) {
-			// Side tabs
-			SideTab clickedTab = findHoveredTab(mx, my);
-			if (clickedTab != null) {
-				selectTab(clickedTab.id());
+			if (button == 0 && isInside(mx, my, debugButtonX(), debugButtonY(), 10, 10)) {
 				playClickSound();
+				MenuFixtureDumper.copyToClipboard(this.minecraft, getActiveMenu(), this.title);
 				return true;
 			}
 
-			// Grid buttons
-			for (GridButton gridButton : this.gridButtons) {
-				int bx = gridSlotX(gridButton.gridX());
-				int by = gridSlotY(gridButton.gridY());
-				if (isInside(mx, my, bx + 1, by + 1, 16, 16)) {
+			if (!isInside(mx, my, this.panelX - TAB_WIDTH, this.panelY, PANEL_WIDTH + TAB_WIDTH * 2, this.panelHeight)
+					&& super.mouseClicked(event, doubleClick)) {
+				return true;
+			}
+
+			if (button == 0) {
+				// Side tabs
+				SideTab clickedTab = findHoveredTab(mx, my);
+				if (clickedTab != null) {
+					selectTab(clickedTab.id());
 					playClickSound();
-					if (gridButton.onClick() != null) {
-						gridButton.onClick().run();
+					return true;
+				}
+
+				// Grid buttons
+				for (GridButton gridButton : this.gridButtons) {
+					int bx = gridSlotX(gridButton.gridX());
+					int by = gridSlotY(gridButton.gridY());
+					if (isInside(mx, my, bx + 1, by + 1, 16, 16)) {
+						playClickSound();
+						if (gridButton.onClick() != null) {
+							gridButton.onClick().run();
+						}
+						return true;
 					}
+				}
+			}
+			if ((button == 0 || button == 1) && handleContentSlotClick(mx, my, button, event.hasShiftDown())) {
+				return true;
+			}
+
+			if (button == 0 || button == 1) {
+				int menuSlotId = hoveredMenuSlotId(mx, my);
+				if (menuSlotId >= 0) {
+					ContainerInput inputType = event.hasShiftDown() ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
+					clickContainerSlot(menuSlotId, button, inputType);
+					return true;
+				}
+
+				if (!getCarriedStack().isEmpty()
+						&& !isInside(mx, my, this.panelX, this.panelY, PANEL_WIDTH, this.panelHeight)) {
+					clickContainerSlot(-999, button, ContainerInput.PICKUP);
 					return true;
 				}
 			}
-		}
-		if ((button == 0 || button == 1) && handleContentSlotClick(mx, my, button, event.hasShiftDown())) {
+
+			return super.mouseClicked(event, doubleClick);
+		} catch (RuntimeException e) {
+			ScreenRouter.fallbackToVanilla(this.minecraft, getActiveMenu(), this.title, getClass().getSimpleName(), e);
 			return true;
 		}
-
-		if (button == 0 || button == 1) {
-			int menuSlotId = hoveredMenuSlotId(mx, my);
-			if (menuSlotId >= 0) {
-				ContainerInput inputType = event.hasShiftDown() ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
-				clickContainerSlot(menuSlotId, button, inputType);
-				return true;
-			}
-
-			if (!getCarriedStack().isEmpty()
-					&& !isInside(mx, my, this.panelX, this.panelY, PANEL_WIDTH, this.panelHeight)) {
-				clickContainerSlot(-999, button, ContainerInput.PICKUP);
-				return true;
-			}
-		}
-
-		return super.mouseClicked(event, doubleClick);
 	}
 
 	@Override
