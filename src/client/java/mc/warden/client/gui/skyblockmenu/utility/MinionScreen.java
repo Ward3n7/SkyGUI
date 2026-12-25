@@ -2,12 +2,16 @@ package mc.warden.client.gui.skyblockmenu.utility;
 
 import mc.warden.SkyGUI;
 import mc.warden.client.gui.base.draw.GuiDrawer;
+import mc.warden.client.gui.base.draw.SlotItemHelper;
+import mc.warden.client.gui.core.SlotLayout;
+import mc.warden.client.gui.core.SlotRole;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -36,90 +40,82 @@ public class MinionScreen extends MinionSubScreen {
 		return getContainerSlotCount() >= 50 && this.menu.getSlot(49).getItem().is(Items.BARRIER);
 	}
 
-	public static boolean matchesTitle(String lowerTitle) {
-		if (lowerTitle.contains("crafted minions")) {
-			return false;
-		}
-		return lowerTitle.contains(" minion ") || lowerTitle.endsWith(" minion");
-	}
-
 	@Override
-	protected ItemStack renderContentSlots(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+	protected void buildLayout(SlotLayout.Builder builder) {
 		if (isNextTierPreview()) {
-			return renderSubGridAndUtility(graphics, mouseX, mouseY);
+			layoutSubGridAndUtility(builder);
+			return;
 		}
-		ItemStack hovered = ItemStack.EMPTY;
 		int total = getContainerSlotCount();
 
 		for (int slot : HEADER_SLOTS) {
+			if (slot < total) {
+				builder.set(slot, SlotRole.BUTTON, CONTENT_X_OFFSET + (slot % GRID_COLS) * SLOT_SIZE + SLOT_PADDING, CONTENT_Y_OFFSET + (slot / GRID_COLS) * SLOT_SIZE + SLOT_PADDING, false);
+			}
+		}
+
+		for (int slot : LEFT_UPGRADE_SLOTS) {
 			if (slot >= total) continue;
-			ItemStack h = renderServerButton(graphics, slot, serverSlotX(slot), serverSlotY(slot), mouseX, mouseY);
-			if (!h.isEmpty()) hovered = h;
+			builder.placeGrid(slot, inputOrButtonForStack(this.menu.getSlot(slot).getItem()), slot % GRID_COLS, slot / GRID_COLS, CONTENT_X_OFFSET, CONTENT_Y_OFFSET, SLOT_SIZE);
+		}
+
+		for (int slot : STORAGE_SLOTS) {
+			if (slot >= total) continue;
+			builder.placeGrid(slot, inputOrButtonForStack(this.menu.getSlot(slot).getItem()), slot % GRID_COLS, slot / GRID_COLS, CONTENT_X_OFFSET, CONTENT_Y_OFFSET, SLOT_SIZE);
+		}
+
+		placeUtilitySlots(builder, UTILITY_SLOTS);
+	}
+
+	@Override
+	protected void drawContentExtras(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		if (isNextTierPreview()) {
+			return;
+		}
+		int total = getContainerSlotCount();
+
+		for (int slot : HEADER_SLOTS) {
+			if (slot < total) {
+				drawRaisedButtonForSlot(graphics, mouseX, mouseY, slot);
+			}
 		}
 
 		for (int i = 0; i < LEFT_UPGRADE_SLOTS.length; i++) {
 			int slot = LEFT_UPGRADE_SLOTS[i];
 			if (slot >= total) continue;
-			ItemStack h = renderUpgradeSlot(graphics, slot, LEFT_UPGRADE_ICONS[i], serverSlotX(slot), serverSlotY(slot), mouseX, mouseY);
-			if (!h.isEmpty()) hovered = h;
+			ItemStack stack = this.menu.getSlot(slot).getItem();
+			if (stack.isEmpty() || SlotItemHelper.isGlassPane(stack)) {
+				SlotLayout.SlotEntry entry = getCurrentLayout().entryOf(slot);
+				if (entry != null && entry.role().isVisible()) {
+					GuiDrawer.drawSlotPlaceholder(graphics, LEFT_UPGRADE_ICONS[i], this.leftPos + entry.x(), this.topPos + entry.y());
+				}
+			}
 		}
-
-		ItemStack storageHover = renderServerSlotGrid(graphics, STORAGE_SLOTS, mouseX, mouseY);
-		if (!storageHover.isEmpty()) hovered = storageHover;
-
-		ItemStack util = renderUtilityBar(graphics, collectValidSlots(UTILITY_SLOTS), mouseX, mouseY);
-		return !util.isEmpty() ? util : hovered;
-	}
-
-	private ItemStack renderUpgradeSlot(
-			GuiGraphicsExtractor graphics,
-			int slot,
-			Identifier placeholderIcon,
-			int sx,
-			int sy,
-			int mouseX,
-			int mouseY
-	) {
-		GuiDrawer.drawRecessedBox(graphics, sx, sy, SLOT_SIZE, SLOT_SIZE);
-		boolean hovered = isInside(mouseX, mouseY, sx + SLOT_PADDING, sy + SLOT_PADDING, SLOT_INNER_SIZE, SLOT_INNER_SIZE);
-		if (hovered) {
-			GuiDrawer.drawSlotHighlightBack(graphics, sx + SLOT_PADDING, sy + SLOT_PADDING);
-		}
-
-		ItemStack stack = this.menu.getSlot(slot).getItem();
-		if (!stack.isEmpty() && !isGlassPane(stack)) {
-			renderContainerSlotItem(graphics, this.menu.getSlot(slot), sx + SLOT_PADDING, sy + SLOT_PADDING, mouseX, mouseY);
-		} else {
-			GuiDrawer.drawSlotPlaceholder(graphics, placeholderIcon, sx + SLOT_PADDING, sy + SLOT_PADDING);
-		}
-
-		if (hovered) {
-			GuiDrawer.drawSlotHighlightFront(graphics, sx + SLOT_PADDING, sy + SLOT_PADDING);
-			return stack;
-		}
-		return ItemStack.EMPTY;
 	}
 
 	@Override
-	protected boolean handleContentSlotClick(double mx, double my, int button, boolean shiftDown) {
-		if (isNextTierPreview()) {
-			return handleSubGridAndUtilityClick(mx, my, button, shiftDown);
-		}
-		ContainerInput inputType = shiftDown ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
-		int total = getContainerSlotCount();
-
-		for (int slot : HEADER_SLOTS) {
-			if (slot < total && isServerButtonHit(slot, mx, my)) {
-				playClickSound();
-				clickServerButton(slot, button, inputType);
-				return true;
+	protected void extractSlot(GuiGraphicsExtractor graphics, Slot slot, int mouseX, int mouseY) {
+		if (!isNextTierPreview()) {
+			for (int upgradeSlot : LEFT_UPGRADE_SLOTS) {
+				if (slot.index == upgradeSlot && SlotItemHelper.isGlassPane(slot.getItem())) {
+					return;
+				}
 			}
 		}
+		super.extractSlot(graphics, slot, mouseX, mouseY);
+	}
 
-		if (handleServerSlotGridClick(LEFT_UPGRADE_SLOTS, mx, my, button, inputType)
-				|| handleServerSlotGridClick(STORAGE_SLOTS, mx, my, button, inputType)) {
-			return true;
+	@Override
+	protected boolean handleCustomClick(MouseButtonEvent event, boolean doubleClick) {
+		if (!isNextTierPreview()) {
+			int total = getContainerSlotCount();
+			for (int slot : HEADER_SLOTS) {
+				if (slot < total && isSlotEntryHit(event.x(), event.y(), slot)) {
+					playClickSound();
+					return false;
+				}
+			}
 		}
-		return handleUtilityBarClick(collectValidSlots(UTILITY_SLOTS), mx, my, button, inputType);
+		return false;
 	}
 }

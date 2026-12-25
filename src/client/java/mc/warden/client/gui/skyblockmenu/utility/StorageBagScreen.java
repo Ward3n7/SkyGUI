@@ -1,71 +1,60 @@
 package mc.warden.client.gui.skyblockmenu.utility;
 
-import mc.warden.client.gui.base.screens.templates.SearchableScreen;
+import mc.warden.client.gui.base.draw.SlotItemHelper;
+import mc.warden.client.gui.base.widgets.SearchPopup;
+import mc.warden.client.gui.core.SkyGuiScreen;
+import mc.warden.client.gui.core.SlotLayout;
+import mc.warden.client.gui.core.SlotRole;
+import mc.warden.client.gui.templates.SimpleGridScreen;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.UnaryOperator;
+import java.util.Set;
 
-
-public class StorageBagScreen extends SearchableScreen {
+public class StorageBagScreen extends SkyGuiScreen {
+	private static final int MAX_RECENT_SEARCHES = 10;
 	private static final List<String> RECENT_SEARCHES = new ArrayList<>();
+
 	private final boolean accessoryBag;
 
 	public StorageBagScreen(AbstractContainerMenu menu, Inventory playerInventory, Component title) {
-		super(menu, playerInventory, title, computeUpperRows(menu), UTILITY_BAR_EXTRA_HEIGHT);
-		this.accessoryBag = title.getString().toLowerCase(Locale.ROOT).contains("accessory bag");
+		super(menu, playerInventory, title, SimpleGridScreen.computeRows(menu, true), UTILITY_BAR_EXTRA_HEIGHT);
+		this.accessoryBag = title != null && title.getString().toLowerCase(Locale.ROOT).contains("accessory bag");
 		if (this.accessoryBag) {
-			attachSignSearch(
-					RECENT_SEARCHES,
-					() -> collectRegionSlots(1, 1, Math.max(1, this.gridRows - 1), 7),
-					UnaryOperator.identity()
-			);
+			attachSearchPopup(new SearchPopup(
+					this::searchVisibleSlots,
+					this::handleSearchSubmit,
+					RECENT_SEARCHES::remove,
+					this::syncSearchPopupLayout
+			));
 		}
 	}
 
-	public static boolean matchesTitle(String lowerTitle) {
-		return lowerTitle.equals("sack of sacks")
-				|| lowerTitle.equals("quiver")
-				|| lowerTitle.equals("potion bag")
-				|| lowerTitle.contains("accessory bag");
-	}
-
 	@Override
-	protected boolean isHiddenSlot(ItemStack stack) {
-		return false;
-	}
-
-	@Override
-	protected void syncContainerSlotPositions() {
-		syncGridSlotPositions();
-	}
-
-	@Override
-	protected ItemStack renderContentSlots(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-		ItemStack hovered = ItemStack.EMPTY;
+	protected void buildLayout(SlotLayout.Builder builder) {
 		int total = getContainerSlotCount();
-		int upperEnd = Math.max(0, total - UTILITY_ROW_SLOTS);
+		int upperEnd = Math.max(0, total - GRID_COLS);
 
 		if (this.accessoryBag) {
 			for (int c = 0; c < Math.min(GRID_COLS, upperEnd); c++) {
-				if (isValidUtilitySlot(c)) {
-					ItemStack h = renderServerButton(graphics, c, gridSlotX(c + 1), gridSlotY(1), mouseX, mouseY);
-					if (!h.isEmpty()) hovered = h;
+				if (isValidActionSlot(c)) {
+					builder.set(c, SlotRole.BUTTON, CONTENT_X_OFFSET + c * SLOT_SIZE + SLOT_PADDING, CONTENT_Y_OFFSET + SLOT_PADDING, false);
 				}
 			}
 			for (int r = 1; r < this.gridRows; r++) {
 				for (int c = 1; c < GRID_COLS - 1; c++) {
 					int slot = r * GRID_COLS + c;
 					if (slot >= upperEnd) continue;
-					ItemStack h = renderServerSlot(graphics, slot, gridSlotX(c + 1), gridSlotY(r + 1), mouseX, mouseY);
-					if (!h.isEmpty()) hovered = h;
+					builder.placeGrid(slot, inputOrButtonForStack(this.menu.getSlot(slot).getItem()), c, r, CONTENT_X_OFFSET, CONTENT_Y_OFFSET, SLOT_SIZE);
 				}
 			}
 		} else {
@@ -73,61 +62,66 @@ public class StorageBagScreen extends SearchableScreen {
 				int r = slot / GRID_COLS;
 				int c = slot % GRID_COLS;
 				if (r >= this.gridRows) break;
-				ItemStack h = renderServerSlot(graphics, slot, gridSlotX(c + 1), gridSlotY(r + 1), mouseX, mouseY);
-				if (!h.isEmpty()) hovered = h;
+				builder.placeGrid(slot, inputOrButtonForStack(this.menu.getSlot(slot).getItem()), c, r, CONTENT_X_OFFSET, CONTENT_Y_OFFSET, SLOT_SIZE);
 			}
 		}
 
-		ItemStack util = renderUtilityBar(graphics, getSubMenuUtilitySlots(), mouseX, mouseY);
-		return !util.isEmpty() ? util : hovered;
+		placeBottomUtilityBar(builder);
 	}
 
 	@Override
-	protected boolean handleContentSlotClick(double mx, double my, int button, boolean shiftDown) {
-		ContainerInput inputType = shiftDown ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
-		int total = getContainerSlotCount();
-		int upperEnd = Math.max(0, total - UTILITY_ROW_SLOTS);
-
+	protected void drawContentExtras(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		if (this.accessoryBag) {
-			for (int c = 0; c < Math.min(GRID_COLS, upperEnd); c++) {
-				if (isValidUtilitySlot(c)) {
-					int bx = gridSlotX(c + 1);
-					int by = gridSlotY(1);
-					if (isInside(mx, my, bx, by, UTILITY_BTN_SIZE, UTILITY_BTN_SIZE)) {
-						playClickSound();
-						clickServerButton(c, button, inputType);
-						return true;
-					}
-				}
+			int upperEnd = Math.max(0, getContainerSlotCount() - GRID_COLS);
+			drawRaisedButtonForRange(graphics, mouseX, mouseY, 0, Math.min(GRID_COLS, upperEnd));
+		}
+	}
+
+	@Override
+	protected boolean handleCustomClick(MouseButtonEvent event, boolean doubleClick) {
+		if (!this.accessoryBag) {
+			return false;
+		}
+		int upperEnd = Math.max(0, getContainerSlotCount() - GRID_COLS);
+		if (playClickIfSlotRangeHit(event.x(), event.y(), 0, Math.min(GRID_COLS, upperEnd))) {
+			return false;
+		}
+		return handleSearchSignClick(event);
+	}
+
+	private void handleSearchSubmit(String query) {
+		submitSignSearch(query, trimmed -> {
+			RECENT_SEARCHES.remove(trimmed);
+			RECENT_SEARCHES.add(0, trimmed);
+			if (RECENT_SEARCHES.size() > MAX_RECENT_SEARCHES) {
+				RECENT_SEARCHES.remove(RECENT_SEARCHES.size() - 1);
 			}
-			for (int r = 1; r < this.gridRows; r++) {
-				for (int c = 1; c < GRID_COLS - 1; c++) {
-					int slot = r * GRID_COLS + c;
-					if (slot >= upperEnd) continue;
-					int sx = gridSlotX(c + 1);
-					int sy = gridSlotY(r + 1);
-					if (isInside(mx, my, sx + SLOT_PADDING, sy + SLOT_PADDING, SLOT_INNER_SIZE, SLOT_INNER_SIZE)) {
-						clickContainerSlot(slot, button, inputType);
-						return true;
-					}
-				}
+		});
+	}
+
+	private List<SearchPopup.Entry> searchVisibleSlots(String query) {
+		String lower = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+		List<SearchPopup.Entry> entries = new ArrayList<>();
+		if (lower.isEmpty()) {
+			for (String recent : RECENT_SEARCHES) {
+				entries.add(new SearchPopup.Entry(recent, new ItemStack(Items.OAK_SIGN)));
 			}
-		} else {
-			for (int slot = 0; slot < upperEnd; slot++) {
-				int r = slot / GRID_COLS;
-				int c = slot % GRID_COLS;
-				if (r >= this.gridRows) break;
-				int sx = gridSlotX(c + 1);
-				int sy = gridSlotY(r + 1);
-				if (isInside(mx, my, sx + SLOT_PADDING, sy + SLOT_PADDING, SLOT_INNER_SIZE, SLOT_INNER_SIZE)) {
-					clickContainerSlot(slot, button, inputType);
-					return true;
+			return entries;
+		}
+		Set<String> seen = new LinkedHashSet<>();
+		int upperEnd = Math.max(0, getContainerSlotCount() - GRID_COLS);
+		for (int r = 1; r < this.gridRows; r++) {
+			for (int c = 1; c < GRID_COLS - 1; c++) {
+				int slot = r * GRID_COLS + c;
+				if (slot >= upperEnd) continue;
+				ItemStack stack = this.menu.getSlot(slot).getItem();
+				if (stack.isEmpty() || SlotItemHelper.isGlassPane(stack)) continue;
+				String name = stack.getHoverName().getString().trim();
+				if (!name.isEmpty() && name.toLowerCase(Locale.ROOT).contains(lower) && seen.add(name)) {
+					entries.add(new SearchPopup.Entry(name, stack));
 				}
 			}
 		}
-
-		List<Integer> utilSlots = getSubMenuUtilitySlots();
-		return (this.accessoryBag && tryToggleSearchPopup(utilSlots, mx, my))
-				|| handleUtilityBarClick(utilSlots, mx, my, button, inputType);
+		return entries;
 	}
 }

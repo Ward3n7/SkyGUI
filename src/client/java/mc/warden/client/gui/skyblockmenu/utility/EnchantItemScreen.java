@@ -2,8 +2,10 @@ package mc.warden.client.gui.skyblockmenu.utility;
 
 import mc.warden.client.gui.base.draw.GuiDrawer;
 import mc.warden.client.gui.base.draw.SlotItemHelper;
-import mc.warden.client.gui.base.screens.ServerScreen;
 import mc.warden.client.gui.base.widgets.SlimScrollbar;
+import mc.warden.client.gui.core.SkyGuiScreen;
+import mc.warden.client.gui.core.SlotLayout;
+import mc.warden.client.gui.core.SlotRole;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.component.DataComponents;
@@ -13,7 +15,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemLore;
 
 import java.util.ArrayList;
@@ -22,7 +23,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class EnchantItemScreen extends ServerScreen {
+public class EnchantItemScreen extends SkyGuiScreen {
 	private static final int ITEM_SLOT = 19;
 	private static final int INFO_SLOT = 28;
 	private static final int PREV_PAGE_SLOT = 17;
@@ -51,14 +52,12 @@ public class EnchantItemScreen extends ServerScreen {
 
 	private static final Pattern XP_LEVEL_PATTERN = Pattern.compile("(\\d+)\\s*(?:exp|xp)?\\s*levels?");
 
+	private record EnchantMeta(String status, int statusColor, String xpLabel) {}
+
 	private final SlimScrollbar scrollbar = new SlimScrollbar(false);
 
 	public EnchantItemScreen(AbstractContainerMenu menu, Inventory playerInventory, Component title) {
 		super(menu, playerInventory, title, VIEWPORT_ROWS, UTILITY_BAR_EXTRA_HEIGHT);
-	}
-
-	public static boolean matchesTitle(String lowerTitle) {
-		return lowerTitle.equals("enchant item") || lowerTitle.startsWith("enchant item ➜");
 	}
 
 	@Override
@@ -68,30 +67,39 @@ public class EnchantItemScreen extends ServerScreen {
 	}
 
 	@Override
-	protected ItemStack renderContentSlots(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-		ItemStack hovered = ItemStack.EMPTY;
+	protected void buildLayout(SlotLayout.Builder builder) {
 		int total = getContainerSlotCount();
+		int topRelY = leftColTopRelY();
 
-		int leftX = this.panelX + LEFT_COL_X_OFFSET;
-		int topY = leftColTopY();
 		if (ITEM_SLOT < total) {
-			ItemStack h = renderServerSlot(graphics, ITEM_SLOT, leftX, topY, mouseX, mouseY);
-			if (!h.isEmpty()) hovered = h;
+			builder.set(ITEM_SLOT, SlotRole.BUTTON, LEFT_COL_X_OFFSET + SLOT_PADDING, topRelY + SLOT_PADDING, true);
 		}
 		if (INFO_SLOT < total) {
-			ItemStack h = renderServerButton(graphics, INFO_SLOT, leftX - 1, topY + SLOT_SIZE + LEFT_COL_GAP, mouseX, mouseY);
-			if (!h.isEmpty()) hovered = h;
+			builder.set(INFO_SLOT, SlotRole.BUTTON, LEFT_COL_X_OFFSET, topRelY + SLOT_SIZE + LEFT_COL_GAP + SLOT_PADDING, false);
+		}
+
+		placeUtilitySlots(builder, UTILITY_SLOTS);
+	}
+
+	@Override
+	protected void drawContentExtras(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		int total = getContainerSlotCount();
+		if (INFO_SLOT < total) {
+			int bx = this.leftPos + LEFT_COL_X_OFFSET - 1;
+			int by = this.topPos + leftColTopRelY() + SLOT_SIZE + LEFT_COL_GAP;
+			GuiDrawer.drawRaisedButton(graphics, bx, by, UTILITY_BTN_SIZE, UTILITY_BTN_SIZE, isInside(mouseX, mouseY, bx, by, UTILITY_BTN_SIZE, UTILITY_BTN_SIZE));
 		}
 
 		List<Integer> enchantSlots = collectEnchantSlots();
-		int vpX = this.panelX + CARDS_X_OFFSET;
-		int vpY = this.panelY + CONTENT_Y_OFFSET + 1;
+		int vpX = this.leftPos + CARDS_X_OFFSET;
+		int vpY = this.topPos + CONTENT_Y_OFFSET + 1;
 		int vpH = this.contentHeight - 2;
 		int maxScroll = maxScroll(enchantSlots.size());
 		this.scrollbar.clamp(maxScroll);
 		int scrollY = this.scrollbar.offset();
 
 		boolean inViewport = isInside(mouseX, mouseY, vpX, vpY, CARD_W, vpH);
+		ItemStack cardHovered = ItemStack.EMPTY;
 		graphics.enableScissor(vpX, vpY, vpX + CARD_W, vpY + vpH);
 		if (enchantSlots.isEmpty()) {
 			GuiDrawer.drawCenteredScaledText(
@@ -107,12 +115,10 @@ public class EnchantItemScreen extends ServerScreen {
 		} else {
 			for (int i = 0; i < enchantSlots.size(); i++) {
 				int cy = vpY + CARD_PAD_Y + i * (CARD_H + CARD_GAP) - scrollY;
-				if (cy + CARD_H < vpY || cy > vpY + vpH) {
-					continue;
-				}
-				ItemStack h = renderEnchantCard(graphics, enchantSlots.get(i), vpX, cy, mouseX, mouseY, inViewport);
+				if (cy + CARD_H < vpY || cy > vpY + vpH) continue;
+				ItemStack h = drawEnchantCard(graphics, enchantSlots.get(i), vpX, cy, mouseX, mouseY, inViewport);
 				if (!h.isEmpty()) {
-					hovered = h;
+					cardHovered = h;
 				}
 			}
 		}
@@ -121,11 +127,12 @@ public class EnchantItemScreen extends ServerScreen {
 		int sbX = vpX + CARD_W + 3;
 		this.scrollbar.render(graphics, sbX, vpY + 1, SCROLLBAR_W, vpH - 2, maxScroll, vpH, totalContentHeight(enchantSlots.size()));
 
-		ItemStack util = renderUtilityBar(graphics, collectNonCloseUtilitySlots(), mouseX, mouseY);
-		return !util.isEmpty() ? util : hovered;
+		if (!cardHovered.isEmpty()) {
+			graphics.setTooltipForNextFrame(this.font, cardHovered, mouseX, mouseY);
+		}
 	}
 
-	private ItemStack renderEnchantCard(
+	private ItemStack drawEnchantCard(
 			GuiGraphicsExtractor graphics,
 			int slot,
 			int cardX,
@@ -137,13 +144,13 @@ public class EnchantItemScreen extends ServerScreen {
 		boolean hovered = inViewport && isInside(mouseX, mouseY, cardX, cy, CARD_W, CARD_H);
 		GuiDrawer.drawRaisedButton(graphics, cardX, cy, CARD_W, CARD_H, hovered);
 
-		renderContainerSlotItem(graphics, this.menu.getSlot(slot), cardX + 2, cy + 1, mouseX, mouseY);
 		ItemStack stack = this.menu.getSlot(slot).getItem();
+		graphics.item(stack, cardX + 2, cy + 1);
+		graphics.itemDecorations(this.font, stack, cardX + 2, cy + 1);
 		EnchantMeta meta = parseEnchantMeta(stack);
 
 		float xpScale = 0.70F;
 		int xpW = meta.xpLabel().isEmpty() ? 0 : Math.round(this.font.width(meta.xpLabel()) * xpScale) + 4;
-
 		int textX = cardX + 20;
 		int nameMaxW = CARD_W - 23 - xpW;
 		float nameScale = 0.76F;
@@ -167,46 +174,41 @@ public class EnchantItemScreen extends ServerScreen {
 	}
 
 	@Override
-	protected boolean handleContentSlotClick(double mx, double my, int button, boolean shiftDown) {
-		ContainerInput inputType = shiftDown ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
+	protected boolean handleCustomClick(MouseButtonEvent event, boolean doubleClick) {
 		int total = getContainerSlotCount();
-
-		int leftX = this.panelX + LEFT_COL_X_OFFSET;
-		int topY = leftColTopY();
-		if (ITEM_SLOT < total && isInside(mx, my, leftX + SLOT_PADDING, topY + SLOT_PADDING, SLOT_INNER_SIZE, SLOT_INNER_SIZE)) {
-			clickServerButton(ITEM_SLOT, button, inputType);
-			return true;
-		}
-		if (INFO_SLOT < total && isInside(mx, my, leftX - 1, topY + SLOT_SIZE + LEFT_COL_GAP, UTILITY_BTN_SIZE, UTILITY_BTN_SIZE)) {
-			playClickSound();
-			clickServerButton(INFO_SLOT, button, inputType);
-			return true;
+		if (INFO_SLOT < total) {
+			int bx = this.leftPos + LEFT_COL_X_OFFSET - 1;
+			int by = this.topPos + leftColTopRelY() + SLOT_SIZE + LEFT_COL_GAP;
+			if (isInside(event.x(), event.y(), bx, by, UTILITY_BTN_SIZE, UTILITY_BTN_SIZE)) {
+				playClickSound();
+				return false;
+			}
 		}
 
 		List<Integer> enchantSlots = collectEnchantSlots();
-		int vpX = this.panelX + CARDS_X_OFFSET;
-		int vpY = this.panelY + CONTENT_Y_OFFSET + 1;
+		int vpX = this.leftPos + CARDS_X_OFFSET;
+		int vpY = this.topPos + CONTENT_Y_OFFSET + 1;
 		int vpH = this.contentHeight - 2;
 		int sbX = vpX + CARD_W + 3;
 		int maxScroll = maxScroll(enchantSlots.size());
 
-		if (button == 0 && this.scrollbar.handleMouseDown(mx, my, sbX, vpY + 1, SCROLLBAR_W, vpH - 2, maxScroll)) {
+		if (event.button() == 0 && this.scrollbar.handleMouseDown(event.x(), event.y(), sbX, vpY + 1, SCROLLBAR_W, vpH - 2, maxScroll)) {
 			return true;
 		}
 
-		if (isInside(mx, my, vpX, vpY, CARD_W, vpH)) {
+		if (isInside(event.x(), event.y(), vpX, vpY, CARD_W, vpH)) {
 			int scrollY = this.scrollbar.offset();
+			ContainerInput inputType = event.hasShiftDown() ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
 			for (int i = 0; i < enchantSlots.size(); i++) {
 				int cy = vpY + CARD_PAD_Y + i * (CARD_H + CARD_GAP) - scrollY;
-				if (isInside(mx, my, vpX, cy, CARD_W, CARD_H)) {
+				if (isInside(event.x(), event.y(), vpX, cy, CARD_W, CARD_H)) {
 					playClickSound();
-					clickServerButton(enchantSlots.get(i), button, inputType);
+					clickHiddenButtonSlot(enchantSlots.get(i), event.button(), inputType);
 					return true;
 				}
 			}
 		}
-
-		return handleUtilityBarClick(collectNonCloseUtilitySlots(), mx, my, button, inputType);
+		return false;
 	}
 
 	@Override
@@ -217,10 +219,9 @@ public class EnchantItemScreen extends ServerScreen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-		int vpY = this.panelY + CONTENT_Y_OFFSET + 1;
+		int vpY = this.topPos + CONTENT_Y_OFFSET + 1;
 		int vpH = this.contentHeight - 2;
-		int maxScroll = maxScroll(collectEnchantSlots().size());
-		if (this.scrollbar.handleMouseDrag(event.y(), vpY + 1, vpH - 2, maxScroll)) {
+		if (this.scrollbar.handleMouseDrag(event.y(), vpY + 1, vpH - 2, maxScroll(collectEnchantSlots().size()))) {
 			return true;
 		}
 		return super.mouseDragged(event, dragX, dragY);
@@ -228,8 +229,8 @@ public class EnchantItemScreen extends ServerScreen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-		int vpX = this.panelX + CARDS_X_OFFSET;
-		int vpY = this.panelY + CONTENT_Y_OFFSET + 1;
+		int vpX = this.leftPos + CARDS_X_OFFSET;
+		int vpY = this.topPos + CONTENT_Y_OFFSET + 1;
 		int vpH = this.contentHeight - 2;
 		if (isInside(mouseX, mouseY, vpX, vpY, CARD_W + 3 + SCROLLBAR_W, vpH) && verticalAmount != 0) {
 			int maxScroll = maxScroll(collectEnchantSlots().size());
@@ -241,15 +242,9 @@ public class EnchantItemScreen extends ServerScreen {
 		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
 	}
 
-	private int leftColTopY() {
+	private int leftColTopRelY() {
 		int colHeight = SLOT_SIZE + LEFT_COL_GAP + UTILITY_BTN_SIZE;
-		return this.panelY + CONTENT_Y_OFFSET + (this.contentHeight - colHeight) / 2;
-	}
-
-	private List<Integer> collectNonCloseUtilitySlots() {
-		List<Integer> slots = collectValidSlots(UTILITY_SLOTS);
-		slots.removeIf(slot -> this.menu.getSlot(slot).getItem().is(Items.BARRIER));
-		return slots;
+		return CONTENT_Y_OFFSET + (this.contentHeight - colHeight) / 2;
 	}
 
 	private List<Integer> collectEnchantSlots() {
@@ -258,7 +253,7 @@ public class EnchantItemScreen extends ServerScreen {
 		for (int slot : ENCHANT_GRID_SLOTS) {
 			if (slot >= total) continue;
 			ItemStack stack = this.menu.getSlot(slot).getItem();
-			if (!stack.isEmpty() && !SlotItemHelper.isFillerPane(stack) && !isGlassPane(stack)) {
+			if (!stack.isEmpty() && !SlotItemHelper.isGlassPane(stack)) {
 				slots.add(slot);
 			}
 		}
@@ -312,6 +307,4 @@ public class EnchantItemScreen extends ServerScreen {
 		}
 		return new EnchantMeta(status, statusColor, xpLabel);
 	}
-
-	private record EnchantMeta(String status, int statusColor, String xpLabel) {}
 }

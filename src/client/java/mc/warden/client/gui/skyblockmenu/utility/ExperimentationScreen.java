@@ -1,28 +1,34 @@
 package mc.warden.client.gui.skyblockmenu.utility;
 
 import mc.warden.client.gui.base.draw.SlotItemHelper;
-import mc.warden.client.gui.base.screens.ChestGridScreen;
+import mc.warden.client.gui.core.SkyGuiScreen;
+import mc.warden.client.gui.core.SlotLayout;
+import mc.warden.client.gui.core.SlotRole;
+import mc.warden.client.gui.templates.SimpleGridScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 
-
-public class ExperimentationScreen extends ChestGridScreen {
+public class ExperimentationScreen extends SkyGuiScreen {
 	public ExperimentationScreen(AbstractContainerMenu menu, Inventory playerInventory, Component title) {
-		super(menu, playerInventory, title, UTILITY_BAR_EXTRA_HEIGHT);
-	}
-
-	public static boolean matchesTitle(String lowerTitle) {
-		return lowerTitle.equals("experimentation table")
-				|| lowerTitle.startsWith("ultrasequencer")
-				|| lowerTitle.startsWith("chronomatron")
-				|| lowerTitle.startsWith("superpairs");
+		super(menu, playerInventory, title, SimpleGridScreen.computeRows(menu, true), UTILITY_BAR_EXTRA_HEIGHT);
 	}
 
 	@Override
-	protected boolean isHiddenSlot(ItemStack stack) {
-		return isDecorativePane(stack);
+	protected void buildLayout(SlotLayout.Builder builder) {
+		int total = getContainerSlotCount();
+		int upperEnd = Math.max(0, total - GRID_COLS);
+
+		for (int i = 0; i < upperEnd; i++) {
+			ItemStack stack = this.menu.getSlot(i).getItem();
+			if (stack.isEmpty() || isDecorativePane(stack)) {
+				continue;
+			}
+			builder.placeGrid(i, SlotRole.BUTTON, i % GRID_COLS, i / GRID_COLS, CONTENT_X_OFFSET, CONTENT_Y_OFFSET, SLOT_SIZE);
+		}
+
+		placeBottomUtilityBar(builder);
 	}
 
 	private static boolean isDecorativePane(ItemStack stack) {
