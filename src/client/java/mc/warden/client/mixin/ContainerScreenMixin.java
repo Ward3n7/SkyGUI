@@ -1,8 +1,7 @@
 package mc.warden.client.mixin;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
-import mc.warden.client.gui.base.screens.BaseScreen;
-import mc.warden.client.gui.base.screens.ChestGridScreen;
+import mc.warden.client.gui.core.SkyGuiScreen;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.resources.Identifier;
@@ -32,7 +31,7 @@ public abstract class ContainerScreenMixin {
 			int textureWidth,
 			int textureHeight
 	) {
-		if ((Object) this instanceof BaseScreen || (Object) this instanceof ChestGridScreen) {
+		if ((Object) this instanceof SkyGuiScreen) {
 			return;
 		}
 		graphics.blit(pipeline, sprite, x, y, u, v, width, height, textureWidth, textureHeight);

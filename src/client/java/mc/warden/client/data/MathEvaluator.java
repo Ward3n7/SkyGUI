@@ -3,10 +3,6 @@ package mc.warden.client.data;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
-/**
- * Java does have this but this class is faster compared to the built-in features.
- * instead of sending the equation this class just gives the number back so it's done in client side instead of the server side.
- */
 public final class MathEvaluator {
 	private final String input;
 	private int pos = 0;

@@ -9,7 +9,9 @@ import com.google.gson.reflect.TypeToken;
 import mc.warden.SkyGUI;
 import mc.warden.client.gui.base.widgets.SearchPopup;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -24,49 +26,196 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 
-/**
- * Catalog of item for search.
- */
 public final class ItemCatalog {
 	private static final int MAX_RECENT_SEARCHES = 20;
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Type LIST_TYPE = new TypeToken<List<String>>() {}.getType();
-	private static final Type MAP_TYPE = new TypeToken<Map<String, String>>() {}.getType();
 
 	private final Path catalogFile;
 	private final Path recentFile;
+	private final Predicate<String> staleApiNameFilter;
 	private final Map<String, SearchPopup.Entry> entries = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
 	private final List<String> recentSearches = new ArrayList<>();
+	private final List<Runnable> updateListeners = new ArrayList<>();
 	private volatile boolean catalogLoaded = false;
 	private volatile boolean recentLoaded = false;
 
 	public ItemCatalog(String catalogFileName, String recentFileName) {
-		Path configDir = FabricLoader.getInstance().getConfigDir();
-		this.catalogFile = configDir.resolve(catalogFileName);
-		this.recentFile = configDir.resolve(recentFileName);
+		this(catalogFileName, recentFileName, null);
+	}
+
+	public ItemCatalog(String catalogFileName, String recentFileName, Predicate<String> staleApiNameFilter) {
+		this.staleApiNameFilter = staleApiNameFilter;
+		Path configDir = resolveConfigDir();
+		if (configDir == null) {
+			this.catalogFile = null;
+			this.recentFile = null;
+		} else {
+			Path targetDir = configDir.resolve("skygui").resolve("catalogs");
+			this.catalogFile = migrateIfNeeded(configDir.resolve(catalogFileName), targetDir.resolve(catalogFileName));
+			this.recentFile = migrateIfNeeded(configDir.resolve(recentFileName), targetDir.resolve(recentFileName));
+		}
+	}
+
+	private static Path resolveConfigDir() {
+		try {
+			FabricLoader loader = FabricLoader.getInstance();
+			return loader != null ? loader.getConfigDir() : null;
+		} catch (Throwable ignored) {
+			return null;
+		}
+	}
+
+	private static Path migrateIfNeeded(Path legacyPath, Path targetPath) {
+		if (!Files.exists(targetPath) && Files.exists(legacyPath)) {
+			try {
+				Files.createDirectories(targetPath.getParent());
+				Files.move(legacyPath, targetPath);
+			} catch (IOException e) {
+				SkyGUI.LOGGER.warn("Failed migrating {} to {}", legacyPath, targetPath, e);
+			}
+		}
+		return targetPath;
 	}
 
 	public void seed(Item item, String name) {
 		ensureCatalogLoaded();
-		this.entries.putIfAbsent(name.toLowerCase(Locale.ROOT), new SearchPopup.Entry(name, new ItemStack(item)));
+		ItemStack stack = new ItemStack(item);
+		if (name != null && !name.isBlank()) {
+			stack.set(DataComponents.CUSTOM_NAME, Component.literal(name));
+		}
+		this.entries.putIfAbsent(name.toLowerCase(Locale.ROOT), new SearchPopup.Entry(name, stack));
 	}
 
 	public void mergeAll(Map<String, Item> nameToItem) {
+		Map<String, ItemStack> converted = new LinkedHashMap<>(nameToItem.size());
+		for (Map.Entry<String, Item> e : nameToItem.entrySet()) {
+			ItemStack stack = new ItemStack(e.getValue());
+			stack.set(DataComponents.CUSTOM_NAME, Component.literal(e.getKey()));
+			converted.put(e.getKey(), stack);
+		}
+		mergeStacks(converted);
+	}
+
+	public void applyBundledDatabase(String bundledVersion, Map<String, ItemStack> bundledItems) {
 		ensureCatalogLoaded();
-		boolean added = false;
+		boolean changed = false;
+
 		synchronized (this.entries) {
-			for (Map.Entry<String, Item> e : nameToItem.entrySet()) {
-				String key = e.getKey().toLowerCase(Locale.ROOT);
-				if (!this.entries.containsKey(key)) {
-					this.entries.put(key, new SearchPopup.Entry(e.getKey(), new ItemStack(e.getValue())));
-					added = true;
+			for (Map.Entry<String, ItemStack> e : bundledItems.entrySet()) {
+				String name = e.getKey();
+				ItemStack candidate = e.getValue();
+				if (name == null || name.isBlank() || candidate == null || candidate.isEmpty()) {
+					continue;
+				}
+				String key = name.toLowerCase(Locale.ROOT);
+				SearchPopup.Entry existing = this.entries.get(key);
+				if (existing == null || shouldUpgradeEntry(existing.icon(), candidate)) {
+					ItemStack copy = candidate.copy();
+					if (!copy.has(DataComponents.CUSTOM_NAME)) {
+						copy.set(DataComponents.CUSTOM_NAME, Component.literal(name));
+					}
+					this.entries.put(key, new SearchPopup.Entry(name, copy));
+					changed = true;
 				}
 			}
 		}
-		if (added) {
-			saveCatalog();
+
+		if (changed) {
+			notifyUpdated();
 		}
+	}
+
+	public void mergeStacks(Map<String, ItemStack> nameToStack) {
+		ensureCatalogLoaded();
+		boolean changed = false;
+		synchronized (this.entries) {
+			for (Map.Entry<String, ItemStack> e : nameToStack.entrySet()) {
+				String name = e.getKey();
+				ItemStack candidate = e.getValue();
+				if (name == null || name.isBlank() || candidate == null || candidate.isEmpty()) {
+					continue;
+				}
+				String key = name.toLowerCase(Locale.ROOT);
+				SearchPopup.Entry existing = this.entries.get(key);
+				if (existing == null || shouldUpgradeEntry(existing.icon(), candidate)) {
+					ItemStack copy = candidate.copy();
+					if (!copy.has(DataComponents.CUSTOM_NAME)) {
+						copy.set(DataComponents.CUSTOM_NAME, Component.literal(name));
+					}
+					this.entries.put(key, new SearchPopup.Entry(name, copy));
+					changed = true;
+				}
+			}
+		}
+		if (changed) {
+			saveCatalog();
+			notifyUpdated();
+		}
+	}
+
+	public void removeStaleApiEntries(Iterable<String> staleNames) {
+		ensureCatalogLoaded();
+		boolean removed = false;
+		synchronized (this.entries) {
+			for (String raw : staleNames) {
+				if (raw == null || raw.isBlank()) continue;
+				String key = raw.toLowerCase(Locale.ROOT);
+				SearchPopup.Entry existing = this.entries.get(key);
+				if (existing != null && !existing.icon().has(DataComponents.LORE)) {
+					this.entries.remove(key);
+					removed = true;
+				}
+			}
+		}
+		if (removed) {
+			saveCatalog();
+			notifyUpdated();
+		}
+	}
+
+	public void addUpdateListener(Runnable listener) {
+		if (listener != null && !this.updateListeners.contains(listener)) {
+			this.updateListeners.add(listener);
+		}
+	}
+
+	public void removeUpdateListener(Runnable listener) {
+		this.updateListeners.remove(listener);
+	}
+
+	private void notifyUpdated() {
+		for (Runnable listener : List.copyOf(this.updateListeners)) {
+			listener.run();
+		}
+	}
+
+	private static boolean shouldUpgradeEntry(ItemStack existing, ItemStack candidate) {
+		if (existing == null || existing.isEmpty()) {
+			return true;
+		}
+		if (existing.has(DataComponents.LORE)) {
+			return false;
+		}
+		if (!existing.has(DataComponents.CUSTOM_NAME) && candidate.has(DataComponents.CUSTOM_NAME)) {
+			return true;
+		}
+		if (!existing.has(DataComponents.CUSTOM_DATA) && candidate.has(DataComponents.CUSTOM_DATA)) {
+			return true;
+		}
+		if (!existing.has(DataComponents.ITEM_MODEL) && candidate.has(DataComponents.ITEM_MODEL)) {
+			return true;
+		}
+		if (existing.is(Items.PAPER) && !candidate.is(Items.PAPER)) {
+			return true;
+		}
+		if (existing.is(Items.PLAYER_HEAD) && !existing.has(DataComponents.PROFILE)
+				&& candidate.is(Items.PLAYER_HEAD) && candidate.has(DataComponents.PROFILE)) {
+			return true;
+		}
+		return !existing.hasFoil() && candidate.hasFoil();
 	}
 
 	public void record(ItemStack stack) {
@@ -150,9 +299,10 @@ public final class ItemCatalog {
 			return;
 		}
 		this.catalogLoaded = true;
-		if (!Files.exists(this.catalogFile)) {
+		if (this.catalogFile == null || !Files.exists(this.catalogFile)) {
 			return;
 		}
+		boolean purgedOnLoad = false;
 		try {
 			JsonElement parsed = JsonParser.parseString(Files.readString(this.catalogFile));
 			if (!parsed.isJsonObject()) return;
@@ -169,22 +319,35 @@ public final class ItemCatalog {
 					Item item = id != null ? BuiltInRegistries.ITEM.getValue(id) : Items.AIR;
 					if (item != Items.AIR) stack = new ItemStack(item);
 				}
-				if (stack.isEmpty()) stack = new ItemStack(Items.OAK_SIGN);
+				if (stack.isEmpty() || !stack.has(DataComponents.LORE)
+						|| (this.staleApiNameFilter != null && this.staleApiNameFilter.test(name))) {
+					purgedOnLoad = true;
+					continue;
+				}
+				if (!stack.has(DataComponents.CUSTOM_NAME)) {
+					stack.set(DataComponents.CUSTOM_NAME, Component.literal(name));
+				}
 				this.entries.putIfAbsent(name.toLowerCase(Locale.ROOT), new SearchPopup.Entry(name, stack));
 			}
 		} catch (Exception e) {
 			SkyGUI.LOGGER.warn("Failed reading catalog cache: {}", this.catalogFile, e);
 		}
+		if (purgedOnLoad) {
+			saveCatalog();
+		}
 	}
 
 	private void saveCatalog() {
-		if (!ItemJsonCodec.isRegistryReady()) {
+		if (this.catalogFile == null || !ItemJsonCodec.isRegistryReady()) {
 			return;
 		}
 		try {
 			JsonObject toSave = new JsonObject();
 			synchronized (this.entries) {
 				for (SearchPopup.Entry entry : this.entries.values()) {
+					if (!entry.icon().has(DataComponents.LORE)) {
+						continue;
+					}
 					JsonElement encoded = ItemJsonCodec.encode(entry.icon());
 					if (!encoded.isJsonNull()) {
 						toSave.add(entry.name(), encoded);
@@ -203,7 +366,7 @@ public final class ItemCatalog {
 			return;
 		}
 		this.recentLoaded = true;
-		if (!Files.exists(this.recentFile)) {
+		if (this.recentFile == null || !Files.exists(this.recentFile)) {
 			return;
 		}
 		try {
@@ -222,6 +385,9 @@ public final class ItemCatalog {
 	}
 
 	private void saveRecentSearches() {
+		if (this.recentFile == null) {
+			return;
+		}
 		try {
 			Files.createDirectories(this.recentFile.getParent());
 			Files.writeString(this.recentFile, GSON.toJson(this.recentSearches));

@@ -11,10 +11,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * abstract class for config/
- * this exist is because incase in future we want to add more config with the same style.
- */
 abstract class ConfigEntry {
 	static final int ENTRY_GAP = 4;
 	private static final int SECTION_H = 20;

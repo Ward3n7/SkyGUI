@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
-
 public class NumberInputScreen extends Screen {
 	private static final int PANEL_W = 218;
 	private static final int PANEL_H_NUMERIC = 66;

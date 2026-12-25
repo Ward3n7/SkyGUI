@@ -1,22 +1,24 @@
 package mc.warden.client.gui.skyblockmenu.utility;
 
 import mc.warden.client.gui.base.draw.GuiDrawer;
-import mc.warden.client.gui.base.screens.ServerScreen;
-import mc.warden.client.gui.base.widgets.SideTab;
+import mc.warden.client.gui.base.draw.SlotItemHelper;
+import mc.warden.client.gui.core.SkyGuiScreen;
+import mc.warden.client.gui.core.SlotLayout;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemLore;
 
+import java.util.ArrayList;
 import java.util.List;
 
-public class CalendarScreen extends ServerScreen {
+public class CalendarScreen extends SkyGuiScreen {
 	private static final int CAL_ROWS = 5;
 	private static final int CAL_COLS = 7;
 	private static final int CAL_START_COL = 1;
@@ -35,62 +37,56 @@ public class CalendarScreen extends ServerScreen {
 		super(menu, playerInventory, title, CAL_ROWS, UTILITY_BAR_EXTRA_HEIGHT);
 	}
 
-	public static boolean matchesTitle(String lowerTitle) {
-		return lowerTitle.contains(", year ");
+	@Override
+	protected void syncPanelOrigin() {
+		int centeredX = Math.max(0, (this.width - PANEL_WIDTH) / 2);
+		int baseX = this.selectedSlot >= 0
+				? Math.max(4, Math.min(centeredX, this.width - PANEL_WIDTH - POPUP_GAP - POPUP_W - 4))
+				: centeredX;
+
+		long elapsed = Math.min(SLIDE_DURATION_MS, Math.max(0L, System.currentTimeMillis() - this.openedAtMs));
+		float t = 1.0F - (elapsed / (float) SLIDE_DURATION_MS);
+		int slideOffset = Math.round(28.0F * t * t);
+		this.leftPos = baseX + slideOffset;
 	}
 
 	@Override
-	protected void init() {
-		super.init();
-		updatePanelPosition();
+	protected void buildLayout(SlotLayout.Builder builder) {
+		placeBottomUtilityBar(builder);
 	}
 
 	@Override
-	protected void setupTabs() {}
-	@Override
-	protected void onTabSelected(SideTab tab) {}
+	protected void drawContentExtras(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		int boxX = this.leftPos + CONTENT_X_OFFSET;
+		int boxY = this.topPos + CONTENT_Y_OFFSET;
 
-	@Override
-	protected void renderContentHeader(GuiGraphicsExtractor graphics, int contentX, int contentY) {
-		graphics.text(this.font, this.title, this.panelX + 8, this.panelY + 5, HEADER_TEXT_COLOR, false);
-	}
-
-	@Override
-	protected ItemStack renderContentSlots(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-		updatePanelPosition();
-		int boxX = this.panelX + CONTENT_X_OFFSET;
-		int boxY = this.panelY + CONTENT_Y_OFFSET;
-		GuiDrawer.drawRecessedBox(graphics, boxX, boxY, CONTENT_WIDTH, this.contentHeight);
+		int gridW = CAL_COLS * CELL_W + (CAL_COLS - 1) * CELL_GAP;
+		int gridH = CAL_ROWS * CELL_H + (CAL_ROWS - 1) * CELL_GAP;
+		int startX = boxX + Math.max(0, (CONTENT_WIDTH - gridW) / 2);
+		int startY = boxY + Math.max(0, (this.contentHeight - gridH) / 2);
 
 		ItemStack hovered = ItemStack.EMPTY;
 		int total = getContainerSlotCount();
-		int gridW = CAL_COLS * CELL_W + (CAL_COLS - 1) * CELL_GAP;
-		int gridH = CAL_ROWS * CELL_H + (CAL_ROWS - 1) * CELL_GAP;
-		int startX = centeredOrigin(boxX, CONTENT_WIDTH, gridW);
-		int startY = centeredOrigin(boxY, this.contentHeight, gridH);
-
 		for (int r = 0; r < CAL_ROWS; r++) {
 			for (int c = 0; c < CAL_COLS; c++) {
 				int slot = r * GRID_COLS + (CAL_START_COL + c);
 				if (slot >= total) continue;
 				ItemStack stack = this.menu.getSlot(slot).getItem();
-				if (stack.isEmpty() || isGlassPane(stack)) continue;
+				if (stack.isEmpty() || SlotItemHelper.isGlassPane(stack)) continue;
 
 				int cx = startX + c * (CELL_W + CELL_GAP);
 				int cy = startY + r * (CELL_H + CELL_GAP);
-				boolean isHovered = isInside(mouseX, mouseY, cx, cy, CELL_W, CELL_H);
-				boolean isSelected = slot == this.selectedSlot;
-				int day = stack.getCount();
-
-				drawCalendarCell(graphics, stack, day, cx, cy, isHovered, isSelected);
-				if (isHovered) {
+				boolean cellHovered = isInside(mouseX, mouseY, cx, cy, CELL_W, CELL_H);
+				drawCalendarCell(graphics, stack, stack.getCount(), cx, cy, cellHovered, slot == this.selectedSlot);
+				if (cellHovered) {
 					hovered = stack;
 				}
 			}
 		}
 
-		ItemStack util = renderUtilityBar(graphics, getSubMenuUtilitySlots(), mouseX, mouseY);
-		return !util.isEmpty() ? util : hovered;
+		if (!hovered.isEmpty()) {
+			graphics.setTooltipForNextFrame(this.font, hovered, mouseX, mouseY);
+		}
 	}
 
 	@Override
@@ -100,13 +96,13 @@ public class CalendarScreen extends ServerScreen {
 	}
 
 	@Override
-	protected boolean handleContentSlotClick(double mx, double my, int button, boolean shiftDown) {
-		int boxX = this.panelX + CONTENT_X_OFFSET;
-		int boxY = this.panelY + CONTENT_Y_OFFSET;
+	protected boolean handleCustomClick(MouseButtonEvent event, boolean doubleClick) {
+		int boxX = this.leftPos + CONTENT_X_OFFSET;
+		int boxY = this.topPos + CONTENT_Y_OFFSET;
 		int gridW = CAL_COLS * CELL_W + (CAL_COLS - 1) * CELL_GAP;
 		int gridH = CAL_ROWS * CELL_H + (CAL_ROWS - 1) * CELL_GAP;
-		int startX = centeredOrigin(boxX, CONTENT_WIDTH, gridW);
-		int startY = centeredOrigin(boxY, this.contentHeight, gridH);
+		int startX = boxX + Math.max(0, (CONTENT_WIDTH - gridW) / 2);
+		int startY = boxY + Math.max(0, (this.contentHeight - gridH) / 2);
 		int total = getContainerSlotCount();
 
 		for (int r = 0; r < CAL_ROWS; r++) {
@@ -114,20 +110,18 @@ public class CalendarScreen extends ServerScreen {
 				int slot = r * GRID_COLS + (CAL_START_COL + c);
 				if (slot >= total) continue;
 				ItemStack stack = this.menu.getSlot(slot).getItem();
-				if (stack.isEmpty() || isGlassPane(stack)) continue;
+				if (stack.isEmpty() || SlotItemHelper.isGlassPane(stack)) continue;
 
 				int cx = startX + c * (CELL_W + CELL_GAP);
 				int cy = startY + r * (CELL_H + CELL_GAP);
-				if (isInside(mx, my, cx, cy, CELL_W, CELL_H)) {
+				if (isInside(event.x(), event.y(), cx, cy, CELL_W, CELL_H)) {
 					playClickSound();
 					this.selectedSlot = (this.selectedSlot == slot) ? -1 : slot;
 					return true;
 				}
 			}
 		}
-
-		ContainerInput inputType = shiftDown ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
-		return handleUtilityBarClick(getSubMenuUtilitySlots(), mx, my, button, inputType);
+		return false;
 	}
 
 	private void drawCalendarCell(
@@ -139,7 +133,7 @@ public class CalendarScreen extends ServerScreen {
 			boolean hovered,
 			boolean selected
 	) {
-		boolean isEvent = stack.getItem() != Items.PAPER || stack.hasFoil();
+		boolean isEvent = !stack.is(Items.PAPER) || stack.hasFoil();
 		GuiDrawer.drawRaisedButton(graphics, cx, cy, CELL_W, CELL_H, hovered || selected);
 
 		int dayColor = selected ? 0xFF55FFFF : (isEvent ? 0xFF55FF55 : 0xFFFFFFFF);
@@ -155,17 +149,17 @@ public class CalendarScreen extends ServerScreen {
 			return;
 		}
 		ItemStack stack = this.menu.getSlot(this.selectedSlot).getItem();
-		if (stack.isEmpty() || isGlassPane(stack)) {
+		if (stack.isEmpty() || SlotItemHelper.isGlassPane(stack)) {
 			return;
 		}
 
-		int px = this.panelX + PANEL_WIDTH + POPUP_GAP;
-		int py = this.panelY + 4;
+		int px = this.leftPos + PANEL_WIDTH + POPUP_GAP;
+		int py = this.topPos + 4;
 		if (px + POPUP_W > this.width - 4) {
-			px = Math.max(4, this.panelX - POPUP_W - POPUP_GAP);
+			px = Math.max(4, this.leftPos - POPUP_W - POPUP_GAP);
 		}
 
-		List<FormattedCharSequence> wrapped = new java.util.ArrayList<>();
+		List<FormattedCharSequence> wrapped = new ArrayList<>();
 		int maxTextW = POPUP_W - 16;
 		ItemLore lore = stack.get(DataComponents.LORE);
 		if (lore != null) {
@@ -194,18 +188,5 @@ public class CalendarScreen extends ServerScreen {
 			lineY += 8;
 		}
 		graphics.disableScissor();
-	}
-
-	private void updatePanelPosition() {
-		int centeredX = centeredOrigin(0, this.width, PANEL_WIDTH);
-		int baseX = this.selectedSlot >= 0
-				? Math.max(4, Math.min(centeredX, this.width - PANEL_WIDTH - POPUP_GAP - POPUP_W - 4))
-				: centeredX;
-
-		long elapsed = Math.min(SLIDE_DURATION_MS, Math.max(0L, System.currentTimeMillis() - this.openedAtMs));
-		float t = 1.0F - (elapsed / (float) SLIDE_DURATION_MS);
-		int slideOffset = Math.round(28.0F * t * t);
-		this.panelX = baseX + slideOffset;
-		this.leftPos = this.panelX;
 	}
 }

@@ -1,6 +1,6 @@
 package mc.warden.client.mixin;
 
-import mc.warden.client.gui.skyblockmenu.profile.InventoryOverlayHelper;
+import mc.warden.client.gui.hud.InventoryOverlayHelper;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;

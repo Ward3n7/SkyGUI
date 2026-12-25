@@ -1,9 +1,12 @@
 package mc.warden.client.gui.mining;
 
+import mc.warden.client.data.MenuTextParsers;
 import mc.warden.client.gui.base.draw.GuiDrawer;
 import mc.warden.client.gui.base.draw.SlotItemHelper;
-import mc.warden.client.gui.base.screens.ServerScreen;
 import mc.warden.client.gui.base.widgets.SlimScrollbar;
+import mc.warden.client.gui.core.SkyGuiScreen;
+import mc.warden.client.gui.core.SlotLayout;
+import mc.warden.client.gui.core.SlotRole;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.component.DataComponents;
@@ -12,16 +15,14 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
-
-public class ForgeScreen extends ServerScreen {
+public class ForgeScreen extends SkyGuiScreen {
 	private static final int UPPER_W = 212;
 	private static final int VIEWPORT_ROWS = 6;
 	private static final int FORGE_SLOTS = 7;
@@ -38,16 +39,19 @@ public class ForgeScreen extends ServerScreen {
 	private static final int COLOR_YELLOW = 0xFFFFFF55;
 	private static final int COLOR_GRAY = 0xFFAAAAAA;
 
-	private static final Pattern TIME_TOKEN_PATTERN = Pattern.compile("(\\d+)\\s*([dhms])");
+	private record ForgeInfo(
+			float fraction,
+			boolean ready,
+			boolean active,
+			String remainingLabel,
+			String totalLabel,
+			ItemStack tooltipStack
+	) {}
 
 	private final SlimScrollbar scrollbar = new SlimScrollbar(false);
 
 	public ForgeScreen(AbstractContainerMenu menu, Inventory playerInventory, Component title) {
-		super(menu, playerInventory, title, VIEWPORT_ROWS, UTILITY_BAR_EXTRA_HEIGHT);
-	}
-
-	public static boolean matchesTitle(String lowerTitle) {
-		return lowerTitle.equals("the forge");
+		super(menu, playerInventory, title, VIEWPORT_ROWS, UTILITY_BAR_EXTRA_HEIGHT, UPPER_W);
 	}
 
 	@Override
@@ -57,51 +61,104 @@ public class ForgeScreen extends ServerScreen {
 	}
 
 	@Override
-	protected void drawUpperPanelFrame(GuiGraphicsExtractor graphics) {
-		drawWideUpperPanelFrame(graphics, UPPER_W);
+	protected void buildLayout(SlotLayout.Builder builder) {
+		int maxScroll = maxScroll();
+		this.scrollbar.clamp(maxScroll);
+		int scrollY = this.scrollbar.offset();
+		int total = getContainerSlotCount();
+
+		int vpTopRel = CONTENT_Y_OFFSET + 1;
+		int vpBottomRel = CONTENT_Y_OFFSET + this.contentHeight - 1;
+		int cardRelX = boxRelX() + 4;
+		int startRelY = vpTopRel + CARD_PAD_Y - scrollY;
+
+		for (int i = 0; i < FORGE_SLOTS; i++) {
+			int forgeSlot = FORGE_START_SLOT + i;
+			if (forgeSlot >= total) continue;
+			int cyRel = startRelY + i * (CARD_H + CARD_GAP);
+			if (cyRel + CARD_H < vpTopRel || cyRel > vpBottomRel) {
+				continue;
+			}
+			int slotRelX = cardRelX + 4;
+			int slotRelY = cyRel + (CARD_H - SLOT_SIZE) / 2;
+			builder.set(forgeSlot, SlotRole.BUTTON, slotRelX + SLOT_PADDING, slotRelY + SLOT_PADDING, false);
+		}
+
+		placeBottomUtilityBar(builder);
 	}
 
 	@Override
-	protected ItemStack renderContentSlots(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-		int vpX = wideBoxX(UPPER_W);
-		int vpY = wideBoxY();
-		int vpW = wideBoxW(UPPER_W);
+	protected void drawContentExtras(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		int vpX = upperPanelX() + CONTENT_X_OFFSET;
+		int vpY = this.topPos + CONTENT_Y_OFFSET;
+		int vpW = upperContentWidth();
 		int vpH = this.contentHeight;
 		int maxScroll = maxScroll();
 		this.scrollbar.clamp(maxScroll);
 		int scrollY = this.scrollbar.offset();
 
-		ItemStack hovered = ItemStack.EMPTY;
 		int total = getContainerSlotCount();
 		int cardX = vpX + 4;
 		int startY = vpY + 1 + CARD_PAD_Y - scrollY;
 		boolean inViewport = isInside(mouseX, mouseY, vpX + 1, vpY + 1, vpW - SCROLLBAR_W - 4, vpH - 2);
+		ItemStack cardHoverTooltip = ItemStack.EMPTY;
 
 		graphics.enableScissor(vpX + 1, vpY + 1, vpX + vpW - SCROLLBAR_W - 3, vpY + vpH - 1);
 		for (int i = 0; i < FORGE_SLOTS; i++) {
 			int forgeSlot = FORGE_START_SLOT + i;
 			if (forgeSlot >= total) continue;
-
 			int cy = startY + i * (CARD_H + CARD_GAP);
 			if (cy + CARD_H < vpY + 1 || cy > vpY + vpH - 1) {
 				continue;
 			}
-
-			ItemStack cardHovered = renderForgeCard(graphics, forgeSlot, total, cardX, cy, mouseX, mouseY, inViewport);
-			if (!cardHovered.isEmpty()) {
-				hovered = cardHovered;
+			ItemStack hovered = drawForgeCard(graphics, forgeSlot, total, cardX, cy, mouseX, mouseY, inViewport);
+			if (!hovered.isEmpty()) {
+				cardHoverTooltip = hovered;
 			}
 		}
 		graphics.disableScissor();
 
-		int sbX = vpX + vpW - SCROLLBAR_W - 2;
-		this.scrollbar.render(graphics, sbX, vpY + 2, SCROLLBAR_W, vpH - 4, maxScroll, vpH - 2, totalContentHeight());
+		renderScrollbar(graphics, activeScrollbarRegion());
 
-		ItemStack util = renderUtilityBar(graphics, getSubMenuUtilitySlots(), mouseX, mouseY);
-		return !util.isEmpty() ? util : hovered;
+		if (!cardHoverTooltip.isEmpty()) {
+			graphics.setTooltipForNextFrame(this.font, cardHoverTooltip, mouseX, mouseY);
+		}
 	}
 
-	private ItemStack renderForgeCard(
+	@Override
+	protected ScrollbarRegion activeScrollbarRegion() {
+		int vpX = upperPanelX() + CONTENT_X_OFFSET;
+		int vpY = this.topPos + CONTENT_Y_OFFSET;
+		int vpW = upperContentWidth();
+		return new ScrollbarRegion(
+				this.scrollbar,
+				vpX + vpW - SCROLLBAR_W - 2,
+				vpY + 2,
+				SCROLLBAR_W,
+				this.contentHeight - 4,
+				vpX,
+				vpY,
+				vpW,
+				this.contentHeight,
+				maxScroll(),
+				this.contentHeight - 2,
+				totalContentHeight(),
+				14
+		);
+	}
+
+	@Override
+	protected void extractSlot(GuiGraphicsExtractor graphics, Slot slot, int mouseX, int mouseY) {
+		if (slot.x < 0 || slot.y < 0) {
+			return;
+		}
+		if (slot.index >= FORGE_START_SLOT && slot.index < FORGE_START_SLOT + FORGE_SLOTS) {
+			return;
+		}
+		super.extractSlot(graphics, slot, mouseX, mouseY);
+	}
+
+	private ItemStack drawForgeCard(
 			GuiGraphicsExtractor graphics,
 			int forgeSlot,
 			int total,
@@ -116,8 +173,13 @@ public class ForgeScreen extends ServerScreen {
 
 		int slotX = cardX + 4;
 		int slotY = cy + (CARD_H - SLOT_SIZE) / 2;
-		ItemStack itemHovered = renderServerSlot(graphics, forgeSlot, slotX, slotY, mouseX, mouseY);
+		GuiDrawer.drawRecessedBox(graphics, slotX, slotY, SLOT_SIZE, SLOT_SIZE);
+
 		ItemStack slotStack = this.menu.getSlot(forgeSlot).getItem();
+		if (!slotStack.isEmpty()) {
+			graphics.item(slotStack, slotX + 1, slotY + 1);
+			graphics.itemDecorations(this.font, slotStack, slotX + 1, slotY + 1);
+		}
 		ForgeInfo info = readForgeInfo(forgeSlot, total);
 
 		int textX = slotX + SLOT_SIZE + 5;
@@ -147,20 +209,14 @@ public class ForgeScreen extends ServerScreen {
 			drawProgressBar(graphics, textX, barY, textMaxW, info.fraction(), info.active());
 		}
 
-		if (!inViewport) {
-			return ItemStack.EMPTY;
+		boolean iconHovered = isInside(mouseX, mouseY, slotX, slotY, SLOT_SIZE, SLOT_SIZE);
+		if (cardHovered && !iconHovered) {
+			return info.tooltipStack();
 		}
-		return !itemHovered.isEmpty() ? itemHovered : (cardHovered ? info.tooltipStack() : ItemStack.EMPTY);
+		return ItemStack.EMPTY;
 	}
 
-	private void drawProgressBar(
-			GuiGraphicsExtractor graphics,
-			int x,
-			int y,
-			int w,
-			float fraction,
-			boolean active
-	) {
+	private void drawProgressBar(GuiGraphicsExtractor graphics, int x, int y, int w, float fraction, boolean active) {
 		graphics.fill(x, y, x + w, y + BAR_H, 0xFF1D1D20);
 		graphics.outline(x, y, w, BAR_H, 0xFF45454B);
 		if (!active || fraction <= 0.0F) {
@@ -173,82 +229,29 @@ public class ForgeScreen extends ServerScreen {
 	}
 
 	@Override
-	protected boolean handleContentSlotClick(double mx, double my, int button, boolean shiftDown) {
-		ContainerInput inputType = shiftDown ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
-		int vpX = boxX();
-		int vpY = boxY();
-		int vpW = boxW();
+	protected boolean handleCustomClick(MouseButtonEvent event, boolean doubleClick) {
+		int vpX = upperPanelX() + CONTENT_X_OFFSET;
+		int vpY = this.topPos + CONTENT_Y_OFFSET;
+		int vpW = upperContentWidth();
 		int vpH = this.contentHeight;
-		int maxScroll = maxScroll();
 
-		int sbX = vpX + vpW - SCROLLBAR_W - 2;
-		if (button == 0 && this.scrollbar.handleMouseDown(mx, my, sbX, vpY + 2, SCROLLBAR_W, vpH - 4, maxScroll)) {
-			return true;
-		}
-
-		if (isInside(mx, my, vpX + 1, vpY + 1, vpW - SCROLLBAR_W - 4, vpH - 2)) {
+		if (isInside(event.x(), event.y(), vpX + 1, vpY + 1, vpW - SCROLLBAR_W - 4, vpH - 2)) {
 			int total = getContainerSlotCount();
 			int cardX = vpX + 4;
 			int startY = vpY + 1 + CARD_PAD_Y - this.scrollbar.offset();
+			ContainerInput inputType = event.hasShiftDown() ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
 			for (int i = 0; i < FORGE_SLOTS; i++) {
 				int forgeSlot = FORGE_START_SLOT + i;
 				if (forgeSlot >= total) continue;
 				int cy = startY + i * (CARD_H + CARD_GAP);
-				if (isInside(mx, my, cardX, cy, CARD_W, CARD_H)) {
+				if (isInside(event.x(), event.y(), cardX, cy, CARD_W, CARD_H)) {
 					playClickSound();
-					clickServerButton(forgeSlot, button, inputType);
+					clickSlotSafely(forgeSlot, event.button(), inputType);
 					return true;
 				}
 			}
 		}
-
-		return handleUtilityBarClick(getSubMenuUtilitySlots(), mx, my, button, inputType);
-	}
-
-	@Override
-	public boolean mouseReleased(MouseButtonEvent event) {
-		this.scrollbar.handleMouseUp();
-		return super.mouseReleased(event);
-	}
-
-	@Override
-	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-		if (this.scrollbar.handleMouseDrag(event.y(), boxY() + 2, this.contentHeight - 4, maxScroll())) {
-			return true;
-		}
-		return super.mouseDragged(event, dragX, dragY);
-	}
-
-	@Override
-	public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-		if (isInside(mouseX, mouseY, boxX(), boxY(), boxW(), this.contentHeight) && verticalAmount != 0) {
-			int maxScroll = maxScroll();
-			if (maxScroll > 0) {
-				this.scrollbar.scrollBy(verticalAmount > 0 ? -14 : 14, maxScroll);
-				return true;
-			}
-		}
-		return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
-	}
-
-	private int totalContentHeight() {
-		return CARD_PAD_Y * 2 + FORGE_SLOTS * CARD_H + (FORGE_SLOTS - 1) * CARD_GAP;
-	}
-
-	private int maxScroll() {
-		return Math.max(0, totalContentHeight() - (this.contentHeight - 2));
-	}
-
-	private int boxX() {
-		return wideBoxX(UPPER_W);
-	}
-
-	private int boxY() {
-		return wideBoxY();
-	}
-
-	private int boxW() {
-		return wideBoxW(UPPER_W);
+		return false;
 	}
 
 	private ForgeInfo readForgeInfo(int forgeSlot, int total) {
@@ -270,15 +273,9 @@ public class ForgeScreen extends ServerScreen {
 			if (path.equals("lime_stained_glass_pane") || path.equals("green_stained_glass_pane")) {
 				greenCount++;
 			}
-			if (pct < 0.0F) {
-				pct = SlotItemHelper.parseLorePercent(pane);
-			}
-			if (remSeconds < 0) {
-				remSeconds = extractDurationSeconds(pane, "remaining", "time", "left");
-			}
-			if (totalSeconds < 0) {
-				totalSeconds = extractDurationSeconds(pane, "duration", "total");
-			}
+			if (pct < 0.0F) pct = SlotItemHelper.parseLorePercent(pane);
+			if (remSeconds < 0) remSeconds = extractDurationSeconds(pane, "remaining", "time", "left");
+			if (totalSeconds < 0) totalSeconds = extractDurationSeconds(pane, "duration", "total");
 			if (tooltipStack.isEmpty() || SlotItemHelper.isGlassPane(tooltipStack)) {
 				tooltipStack = pane;
 			}
@@ -292,41 +289,39 @@ public class ForgeScreen extends ServerScreen {
 				&& (SlotItemHelper.hasLoreContaining(slotStack, "empty", "start forging")
 				|| slotStack.getHoverName().getString().toLowerCase(Locale.ROOT).contains("empty"));
 
-		float fraction;
-		if (ready) {
-			fraction = 1.0F;
-		} else if (pct >= 0.0F) {
-			fraction = pct;
-		} else if (remSeconds >= 0 && totalSeconds > 0) {
-			fraction = Math.max(0.0F, Math.min(1.0F, 1.0F - (float) remSeconds / (float) totalSeconds));
-		} else if (!empty && !locked) {
-			fraction = Math.min(1.0F, Math.max(0.05F, greenCount / 3.0F));
-		} else {
-			fraction = 0.0F;
-		}
-
+		float fraction = resolveForgeFraction(ready, locked, empty, pct, remSeconds, totalSeconds, greenCount);
 		if (totalSeconds < 0 && remSeconds > 0 && fraction > 0.0F && fraction < 0.99F) {
 			totalSeconds = Math.round(remSeconds / (1.0F - fraction));
 		}
 
-		String remLabel;
-		if (ready) {
-			remLabel = "Ready";
-		} else if (remSeconds >= 0) {
-			remLabel = formatShortDuration(remSeconds);
-		} else if (locked) {
-			remLabel = "Locked";
-		} else if (empty) {
-			remLabel = "Empty";
-		} else {
-			remLabel = Math.round(fraction * 100.0F) + "%";
-		}
-
+		String remLabel = formatRemainingLabel(ready, locked, empty, remSeconds, fraction);
 		String totalLabel = (!ready && !empty && !locked && totalSeconds > 0)
 				? formatShortDuration(totalSeconds)
 				: "";
 
 		return new ForgeInfo(fraction, ready, !empty && !locked, remLabel, totalLabel, tooltipStack);
+	}
+
+	private static float resolveForgeFraction(
+			boolean ready, boolean locked, boolean empty, float pct, long remSeconds, long totalSeconds, int greenCount) {
+		if (ready) return 1.0F;
+		if (pct >= 0.0F) return pct;
+		if (remSeconds >= 0 && totalSeconds > 0) {
+			return Math.max(0.0F, Math.min(1.0F, 1.0F - (float) remSeconds / (float) totalSeconds));
+		}
+		if (!empty && !locked) {
+			return Math.min(1.0F, Math.max(0.05F, greenCount / 3.0F));
+		}
+		return 0.0F;
+	}
+
+	private static String formatRemainingLabel(
+			boolean ready, boolean locked, boolean empty, long remSeconds, float fraction) {
+		if (ready) return "Ready";
+		if (remSeconds >= 0) return formatShortDuration(remSeconds);
+		if (locked) return "Locked";
+		if (empty) return "Empty";
+		return Math.round(fraction * 100.0F) + "%";
 	}
 
 	private static long extractDurationSeconds(ItemStack stack, String... lineKeywords) {
@@ -345,21 +340,9 @@ public class ForgeScreen extends ServerScreen {
 			}
 			if (!matchesKeyword) continue;
 
-			Matcher m = TIME_TOKEN_PATTERN.matcher(lower);
-			long totalSec = 0L;
-			boolean found = false;
-			while (m.find()) {
-				found = true;
-				long val = Long.parseLong(m.group(1));
-				switch (m.group(2)) {
-					case "d" -> totalSec += val * 86400L;
-					case "h" -> totalSec += val * 3600L;
-					case "m" -> totalSec += val * 60L;
-					case "s" -> totalSec += val;
-				}
-			}
-			if (found) {
-				return totalSec;
+			long parsed = MenuTextParsers.parseDurationSeconds(lower);
+			if (parsed >= 0L) {
+				return parsed;
 			}
 		}
 		return -1L;
@@ -377,12 +360,15 @@ public class ForgeScreen extends ServerScreen {
 		return s + "s";
 	}
 
-	private record ForgeInfo(
-			float fraction,
-			boolean ready,
-			boolean active,
-			String remainingLabel,
-			String totalLabel,
-			ItemStack tooltipStack
-	) {}
+	private int totalContentHeight() {
+		return CARD_PAD_Y * 2 + FORGE_SLOTS * CARD_H + (FORGE_SLOTS - 1) * CARD_GAP;
+	}
+
+	private int maxScroll() {
+		return Math.max(0, totalContentHeight() - (this.contentHeight - 2));
+	}
+
+	private int boxRelX() {
+		return -(this.upperPanelWidth - PANEL_WIDTH) / 2 + CONTENT_X_OFFSET;
+	}
 }

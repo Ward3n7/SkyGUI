@@ -8,9 +8,6 @@ import com.mojang.serialization.JsonOps;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * encoder and decoder for item to load the item texture, name and color from skyblock api.
- */
 public final class ItemJsonCodec {
 	private ItemJsonCodec() {}
 

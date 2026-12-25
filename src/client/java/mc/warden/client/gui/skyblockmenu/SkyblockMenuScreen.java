@@ -1,110 +1,77 @@
 package mc.warden.client.gui.skyblockmenu;
 
-import mc.warden.client.gui.base.screens.ServerScreen;
-import mc.warden.client.gui.base.widgets.SideTab;
+import mc.warden.client.gui.base.draw.SlotItemHelper;
+import mc.warden.client.gui.core.SkyGuiScreen;
+import mc.warden.client.gui.core.SlotLayout;
+import mc.warden.client.gui.core.SlotRole;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerInput;
-import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
+import java.util.ArrayList;
 import java.util.List;
 
-public class SkyblockMenuScreen extends ServerScreen {
+public class SkyblockMenuScreen extends SkyGuiScreen {
 	public SkyblockMenuScreen(AbstractContainerMenu menu, Inventory playerInventory, Component title) {
 		super(menu, playerInventory, title, 4, UTILITY_BAR_EXTRA_HEIGHT);
 	}
 
-	public static boolean matchesTitle(String lowerTitle) {
-		return lowerTitle.contains("skyblock menu");
-	}
+	@Override
+	protected void buildLayout(SlotLayout.Builder builder) {
+		int total = getContainerSlotCount();
+		int upperEnd = Math.max(0, total - GRID_COLS);
+		List<List<Integer>> rows = collectActiveRows(upperEnd);
+		int totalRows = Math.min(this.gridRows, rows.size());
+		int startRelY = CONTENT_Y_OFFSET + Math.max(0, (this.contentHeight - totalRows * SLOT_SIZE) / 2);
 
-	@Override
-	protected void setupTabs() {}
-	@Override
-	protected void onTabSelected(SideTab tab) {}
-
-	@Override
-	protected void syncContainerSlotPositions() {
-		List<List<Integer>> rows = getSubMenuRows();
-		int totalRows = rows.size();
 		for (int r = 0; r < totalRows; r++) {
-			int sy = centeredOrigin(this.panelY + CONTENT_Y_OFFSET, this.contentHeight, totalRows * SLOT_SIZE)
-					+ r * SLOT_SIZE;
-			for (int serverSlot : rows.get(r)) {
-				int sx = gridSlotX((serverSlot % GRID_COLS) + 1);
-				Slot slot = this.menu.getSlot(serverSlot);
-				slot.x = sx - this.leftPos + SLOT_PADDING;
-				slot.y = sy - this.topPos + SLOT_PADDING;
-			}
-		}
-		syncUtilityBarSlotPositions(getSubMenuUtilitySlots());
-	}
-
-	@Override
-	protected void renderContentHeader(GuiGraphicsExtractor graphics, int contentX, int contentY) {
-		graphics.text(this.font, this.title, this.panelX + 8, this.panelY + 5, HEADER_TEXT_COLOR, false);
-	}
-
-	@Override
-	protected ItemStack renderContentSlots(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-		ItemStack hovered = ItemStack.EMPTY;
-		List<List<Integer>> rows = getSubMenuRows();
-		int totalRows = rows.size();
-		for (int r = 0; r < totalRows; r++) {
-			int sy = centeredOrigin(this.panelY + CONTENT_Y_OFFSET, this.contentHeight, totalRows * SLOT_SIZE)
-					+ r * SLOT_SIZE;
-			for (int serverSlot : rows.get(r)) {
-				int sx = gridSlotX((serverSlot % GRID_COLS) + 1);
-				ItemStack stack = renderServerButton(graphics, serverSlot, sx, sy, mouseX, mouseY);
-				if (!stack.isEmpty()) {
-					hovered = stack;
-				}
+			int relY = startRelY + r * SLOT_SIZE + SLOT_PADDING;
+			for (int slot : rows.get(r)) {
+				int relX = CONTENT_X_OFFSET + (slot % GRID_COLS) * SLOT_SIZE + SLOT_PADDING;
+				builder.set(slot, SlotRole.BUTTON, relX, relY, false);
 			}
 		}
 
-		ItemStack util = renderUtilityBar(graphics, getSubMenuUtilitySlots(), mouseX, mouseY);
-		return !util.isEmpty() ? util : hovered;
+		placeBottomUtilityBar(builder);
 	}
 
 	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		int button = event.button();
-		if (button == 0 || button == 1) {
-			double mx = event.x();
-			double my = event.y();
+	protected void drawContentExtras(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		int upperEnd = Math.max(0, getContainerSlotCount() - GRID_COLS);
+		drawRaisedButtonForRange(graphics, mouseX, mouseY, 0, upperEnd);
+	}
 
-			List<List<Integer>> rows = getSubMenuRows();
-			int totalRows = rows.size();
-			for (int r = 0; r < totalRows; r++) {
-				int sy = centeredOrigin(this.panelY + CONTENT_Y_OFFSET, this.contentHeight, totalRows * SLOT_SIZE)
-						+ r * SLOT_SIZE;
-				for (int serverSlot : rows.get(r)) {
-					int sx = gridSlotX((serverSlot % GRID_COLS) + 1);
-					if (isInside(mx, my, sx, sy, UTILITY_BTN_SIZE, UTILITY_BTN_SIZE)) {
-						playClickSound();
-						if (!forwardVanillaMouseClick(event, doubleClick, this.menu.getSlot(serverSlot))) {
-							ContainerInput inputType = event.hasShiftDown() ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
-							clickServerButton(serverSlot, button, inputType);
-						}
-						return true;
-					}
+	@Override
+	protected boolean handleCustomClick(MouseButtonEvent event, boolean doubleClick) {
+		int upperEnd = Math.max(0, getContainerSlotCount() - GRID_COLS);
+		playClickIfSlotRangeHit(event.x(), event.y(), 0, upperEnd);
+		return false;
+	}
+
+	private List<List<Integer>> collectActiveRows(int upperEnd) {
+		List<List<Integer>> rows = new ArrayList<>();
+		int upperRows = upperEnd / GRID_COLS;
+		for (int r = 0; r < upperRows; r++) {
+			List<Integer> row = new ArrayList<>();
+			for (int c = 0; c < GRID_COLS; c++) {
+				int idx = r * GRID_COLS + c;
+				if (idx < upperEnd && isVisibleButton(idx)) {
+					row.add(idx);
 				}
 			}
-
-			int utilSlot = getUtilityBarSlotAt(getSubMenuUtilitySlots(), mx, my);
-			if (utilSlot >= 0 && !this.menu.getSlot(utilSlot).getItem().isEmpty()) {
-				playClickSound();
-				if (!forwardVanillaMouseClick(event, doubleClick, this.menu.getSlot(utilSlot))) {
-					ContainerInput inputType = event.hasShiftDown() ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
-					clickServerButton(utilSlot, button, inputType);
-				}
-				return true;
+			if (!row.isEmpty()) {
+				rows.add(row);
 			}
 		}
-		return super.mouseClicked(event, doubleClick);
+		return rows;
+	}
+
+	private boolean isVisibleButton(int slot) {
+		ItemStack stack = this.menu.getSlot(slot).getItem();
+		return !stack.isEmpty() && !SlotItemHelper.isFillerPane(stack) && !stack.is(Items.BARRIER);
 	}
 }
