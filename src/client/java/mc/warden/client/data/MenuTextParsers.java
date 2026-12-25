@@ -5,10 +5,6 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Pure-Java text and lore parsers (no Minecraft runtime dependencies) so they can be
- * unit-tested and fuzzed directly with JUnit.
- */
 public final class MenuTextParsers {
 	public static final Pattern TIMER_PATTERN =
 			Pattern.compile("(\\d+(?:\\.\\d+)?s|\\d+m\\s*\\d+s|\\d+:\\d{2})", Pattern.CASE_INSENSITIVE);

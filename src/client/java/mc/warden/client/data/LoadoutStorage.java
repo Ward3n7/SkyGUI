@@ -12,14 +12,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 
-/**
- * Loadout is don't sync automatically with server,
- * the visuals of the loadouts is set once client wear the loadout
- * with this class it can saved and easly load again when the player sees the loadout.
- */
 public final class LoadoutStorage {
 	public static final int SLOT_COUNT = 13;
 	private static final int FORMAT_VERSION = 3;
@@ -36,20 +30,11 @@ public final class LoadoutStorage {
 	private LoadoutStorage() {}
 
 	public static String sanitizeKey(String rawName) {
-		String cleaned = cleanDisplayName(rawName).toLowerCase(Locale.ROOT)
-				.replaceAll("[^a-z0-9_\\-]+", "_")
-				.replaceAll("^_+|_+$", "");
-		return cleaned.isEmpty() ? "loadout" : cleaned;
+		return MenuTextParsers.sanitizeKey(rawName);
 	}
 
 	public static String cleanDisplayName(String rawName) {
-		if (rawName == null) return "";
-		String s = rawName.trim();
-		if (s.toLowerCase(Locale.ROOT).startsWith("loadout:")) {
-			s = s.substring("loadout:".length()).trim();
-		}
-		s = s.replaceAll("\\s*\\((?:Equipped|Selected|Active)\\)\\s*$", "").trim();
-		return s;
+		return MenuTextParsers.cleanLoadoutName(rawName);
 	}
 
 	public static LoadoutSnapshot getByKey(String key) {
