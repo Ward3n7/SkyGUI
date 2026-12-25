@@ -1,0 +1,95 @@
+# Automatically builds the mod JAR, extracts release notes for ONLY the latest
+# target version (combining CHANGELOG.md + any unlogged git changes), and creates
+# or updates the GitHub Release with the compiled mod JAR attached.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+*'
+      - '[0-9]+.[0-9]+*'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (leave empty to use v<version> from gradle.properties)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v6
+
+      - name: Setup JDK 25
+        uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            PROP_VER=$(grep -E '^version=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')
+            TAG="v${PROP_VER}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: ${TAG}"
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Build mod and run tests
+        run: ./gradlew build
+
+      - name: Generate latest-version release notes
+        run: |
+          python3 .github/scripts/release_notes.py \
+            --tag "${{ steps.meta.outputs.tag }}" \
+            --changelog "CHANGELOG.md" \
+            --repo "${{ github.repository }}" \
+            --out "release_notes.md"
+          cat release_notes.md
+
+      - name: Locate release JAR
+        id: jar
+        run: |
+          JAR_FILE=$(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' | head -n 1)
+          if [ -z "$JAR_FILE" ]; then
+            echo "Error: No mod JAR found in build/libs/" >&2
+            exit 1
+          fi
+          echo "file=${JAR_FILE}" >> "$GITHUB_OUTPUT"
+          echo "Found artifact: ${JAR_FILE}"
+
+      - name: Publish or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          JAR="${{ steps.jar.outputs.file }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "SkyGUI ${TAG}" --notes-file release_notes.md
+            gh release upload "$TAG" "$JAR" --clobber
+          else
+            gh release create "$TAG" "$JAR" --target "${{ github.sha }}" --title "SkyGUI ${TAG}" --notes-file release_notes.md
+          fi
