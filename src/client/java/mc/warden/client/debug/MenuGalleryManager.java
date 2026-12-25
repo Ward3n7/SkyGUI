@@ -1,6 +1,6 @@
 package mc.warden.client.debug;
 
-import mc.warden.client.gui.ScreenRouter;
+import mc.warden.client.gui.ScreenRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.minecraft.client.Minecraft;
@@ -69,7 +69,7 @@ public final class MenuGalleryManager {
 		index = Math.floorMod(targetIndex, fixtures.size());
 		MenuFixtureDumper.LoadedFixture fixture = fixtures.get(index);
 		Component title = Component.literal(fixture.title());
-		Screen screen = ScreenRouter.createForFixture(fixture.menu(), client.player.getInventory(), title);
+		Screen screen = ScreenRegistry.createGlobalForFixture(fixture.menu(), client.player.getInventory(), title);
 		String screenLabel;
 		if (screen != null) {
 			screenLabel = screen.getClass().getSimpleName();

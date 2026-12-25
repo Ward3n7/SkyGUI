@@ -49,7 +49,7 @@ public final class MenuFixtureDumper {
 
 	public static void registerListeners() {
 		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-			if (screen instanceof AbstractContainerScreen<?> cs && !(screen instanceof mc.warden.client.gui.base.screens.BaseScreen) && cs.getMenu() instanceof ChestMenu) {
+			if (screen instanceof AbstractContainerScreen<?> cs && !(screen instanceof mc.warden.client.gui.core.SkyGuiScreen) && cs.getMenu() instanceof ChestMenu) {
 				ScreenEvents.remove(screen).register(removed -> captureSnapshot(client, cs.getMenu(), cs.getTitle()));
 			}
 		});

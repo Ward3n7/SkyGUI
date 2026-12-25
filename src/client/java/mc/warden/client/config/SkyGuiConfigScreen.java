@@ -22,9 +22,6 @@ import static mc.warden.client.config.ConfigEntry.ENTRY_GAP;
 import static mc.warden.client.config.ConfigEntry.drawBox;
 import static mc.warden.client.config.ConfigEntry.isInside;
 
-/**
- * Config screen for skygui.
- */
 public class SkyGuiConfigScreen extends Screen {
 	private static final int MAX_W = 540, MAX_H = 310, OUTER_MARGIN = 14;
 	private static final int TOP_BAR_H = 22, BOTTOM_BAR_H = 24, INNER_PAD = 6;

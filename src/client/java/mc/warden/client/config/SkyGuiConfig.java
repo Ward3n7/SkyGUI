@@ -18,15 +18,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Config open using /skygui
- */
 public final class SkyGuiConfig {
 	public static final String MOD_NAME = "SkyGUI";
-	public static final String MOD_VERSION = FabricLoader.getInstance()
-			.getModContainer("skygui")
-			.map(mod -> mod.getMetadata().getVersion().getFriendlyString())
-			.orElse("0.0.2");
+	public static final String MOD_VERSION = resolveModVersion();
+
+	private static String resolveModVersion() {
+		try {
+			FabricLoader loader = FabricLoader.getInstance();
+			if (loader != null) {
+				return loader.getModContainer("skygui")
+						.map(mod -> mod.getMetadata().getVersion().getFriendlyString())
+						.orElse("0.0.4");
+			}
+		} catch (Throwable ignored) {
+		}
+		return "0.0.4";
+	}
 
 	public enum GuiStyle {
 		STYLED("Styled"),
@@ -145,9 +152,29 @@ public final class SkyGuiConfig {
 	}
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	private static final Path LEGACY_CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("skygui.json");
-	private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("skygui").resolve("config.json");
+	private static Path legacyConfigPath() {
+		return resolveConfigPath("skygui.json");
+	}
+	private static Path configPath() {
+		return resolveConfigPath("skygui", "config.json");
+	}
+	private static Path resolveConfigPath(String first, String... more) {
+		try {
+			FabricLoader loader = FabricLoader.getInstance();
+			if (loader == null) {
+				return null;
+			}
+			Path path = loader.getConfigDir().resolve(first);
+			for (String part : more) {
+				path = path.resolve(part);
+			}
+			return path;
+		} catch (Throwable ignored) {
+			return null;
+		}
+	}
 	private static final Map<ScreenOption, GuiStyle> STYLES = new EnumMap<>(ScreenOption.class);
+	private static boolean debugMode = false;
 
 	static {
 		for (ScreenOption option : ScreenOption.values()) {
@@ -166,6 +193,20 @@ public final class SkyGuiConfig {
 	public static void setStyle(ScreenOption option, GuiStyle style) {
 		STYLES.put(option, style);
 		save();
+	}
+
+	public static boolean isDebugMode() {
+		return debugMode;
+	}
+
+	public static boolean setDebugMode(boolean enabled) {
+		debugMode = enabled;
+		save();
+		return debugMode;
+	}
+
+	public static boolean toggleDebugMode() {
+		return setDebugMode(!debugMode);
 	}
 
 	public static boolean isCategoryAllStyled(Category category) {
@@ -207,21 +248,29 @@ public final class SkyGuiConfig {
 	}
 
 	public static void load() {
-		if (!Files.exists(CONFIG_PATH) && Files.exists(LEGACY_CONFIG_PATH)) {
+		Path cfgPath = configPath();
+		if (cfgPath == null) {
+			return;
+		}
+		Path legacyPath = legacyConfigPath();
+		if (!Files.exists(cfgPath) && legacyPath != null && Files.exists(legacyPath)) {
 			try {
-				Files.createDirectories(CONFIG_PATH.getParent());
-				Files.move(LEGACY_CONFIG_PATH, CONFIG_PATH);
+				Files.createDirectories(cfgPath.getParent());
+				Files.move(legacyPath, cfgPath);
 			} catch (IOException e) {
 				SkyGUI.LOGGER.warn("Failed migrating legacy skygui.json to config/skygui/config.json", e);
 			}
 		}
-		if (!Files.exists(CONFIG_PATH)) {
+		if (!Files.exists(cfgPath)) {
 			save();
 			return;
 		}
 		try {
-			String raw = Files.readString(CONFIG_PATH);
+			String raw = Files.readString(cfgPath);
 			JsonObject root = JsonParser.parseString(raw).getAsJsonObject();
+			if (root.has("debugMode") && root.get("debugMode").isJsonPrimitive()) {
+				debugMode = root.get("debugMode").getAsBoolean();
+			}
 
 			JsonObject legacyScreens = root.has("screens") && root.get("screens").isJsonObject()
 					? root.getAsJsonObject("screens")
@@ -250,9 +299,14 @@ public final class SkyGuiConfig {
 
 	public static void save() {
 		try {
-			Files.createDirectories(CONFIG_PATH.getParent());
+			Path cfgPath = configPath();
+			if (cfgPath == null) {
+				return;
+			}
+			Files.createDirectories(cfgPath.getParent());
 			JsonObject root = new JsonObject();
 			root.addProperty("version", MOD_VERSION);
+			root.addProperty("debugMode", debugMode);
 
 			for (Category category : Category.values()) {
 				JsonObject catObj = new JsonObject();
@@ -264,7 +318,7 @@ public final class SkyGuiConfig {
 				root.add(category.key(), catObj);
 			}
 
-			Files.writeString(CONFIG_PATH, GSON.toJson(root));
+			Files.writeString(cfgPath, GSON.toJson(root));
 		} catch (IOException e) {
 			SkyGUI.LOGGER.warn("Failed saving skygui config.", e);
 		}
