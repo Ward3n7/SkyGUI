@@ -1,11 +1,9 @@
-# Automatically builds the mod JAR, extracts release notes for ONLY the latest
-# target version (combining CHANGELOG.md + any unlogged git changes), and creates
-# or updates the GitHub Release with the compiled mod JAR attached.
-
 name: Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v[0-9]+*'
       - '[0-9]+.[0-9]+*'
@@ -22,7 +20,63 @@ permissions:
   contents: write
 
 jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      should_release: ${{ steps.meta.outputs.should_release }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout version metadata
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            gradle.properties
+            .github/scripts/release_notes.py
+
+      - name: Compare gradle.properties against latest GitHub release
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PROP_VER=$(grep -E '^version=' gradle.properties | head -n 1 | cut -d'=' -f2- | tr -d '[:space:]')
+          PROP_NORM=$(python3 -c "import sys; sys.path.insert(0,'.github/scripts'); import release_notes as r; print(r.normalize_version(sys.argv[1]))" "$PROP_VER")
+
+          SHOULD_RELEASE="false"
+          TAG="v${PROP_NORM}"
+
+          if [ "${{ github.event_name }}" = "release" ]; then
+            SHOULD_RELEASE="true"
+            TAG="${{ github.event.release.tag_name }}"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            SHOULD_RELEASE="true"
+            if [ -n "${{ github.event.inputs.tag }}" ]; then
+              TAG="${{ github.event.inputs.tag }}"
+            fi
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            SHOULD_RELEASE="true"
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "$PROP_NORM" ]; then
+            LATEST_TAG=$(gh api "repos/${{ github.repository }}/releases/latest" --jq '.tag_name' 2>/dev/null || true)
+            LATEST_NORM=$(python3 -c "import sys; sys.path.insert(0,'.github/scripts'); import release_notes as r; print(r.normalize_version(sys.argv[1]))" "$LATEST_TAG")
+            echo "gradle.properties version: ${PROP_NORM} | latest release version: ${LATEST_NORM:-<none>}"
+            if [ "$PROP_NORM" != "$LATEST_NORM" ]; then
+              if gh release view "v${PROP_NORM}" >/dev/null 2>&1 || gh release view "${PROP_NORM}" >/dev/null 2>&1; then
+                echo "Release already exists for ${PROP_NORM}; skipping."
+              else
+                SHOULD_RELEASE="true"
+              fi
+            else
+              echo "Version matches latest release (${LATEST_NORM}); skipping."
+            fi
+          fi
+
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Decision -> should_release=${SHOULD_RELEASE}, tag=${TAG}"
+
   release:
+    needs: check
+    if: needs.check.outputs.should_release == 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -39,22 +93,6 @@ jobs:
           java-version: '25'
           distribution: 'microsoft'
 
-      - name: Resolve release tag
-        id: meta
-        run: |
-          if [ "${{ github.event_name }}" = "release" ]; then
-            TAG="${{ github.event.release.tag_name }}"
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag }}" ]; then
-            TAG="${{ github.event.inputs.tag }}"
-          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            PROP_VER=$(grep -E '^version=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')
-            TAG="v${PROP_VER}"
-          fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "Resolved release tag: ${TAG}"
-
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
@@ -64,7 +102,7 @@ jobs:
       - name: Generate latest-version release notes
         run: |
           python3 .github/scripts/release_notes.py \
-            --tag "${{ steps.meta.outputs.tag }}" \
+            --tag "${{ needs.check.outputs.tag }}" \
             --changelog "CHANGELOG.md" \
             --repo "${{ github.repository }}" \
             --out "release_notes.md"
@@ -85,7 +123,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ steps.meta.outputs.tag }}"
+          TAG="${{ needs.check.outputs.tag }}"
           JAR="${{ steps.jar.outputs.file }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "SkyGUI ${TAG}" --notes-file release_notes.md
