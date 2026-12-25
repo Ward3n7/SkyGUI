@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-
 public final class SearchPopup {
 	public record Entry(String name, ItemStack icon) {}
 
@@ -146,7 +145,6 @@ public final class SearchPopup {
 		int lh = listH();
 		GuiDrawer.drawRecessedBox(graphics, lx, ly, lw, lh);
 
-		// Scrollbar
 		int sx = lx + lw + SCROLL_GAP;
 		GuiDrawer.drawRecessedBox(graphics, sx, ly, SCROLL_WIDTH, lh);
 		int maxScroll = maxScroll();

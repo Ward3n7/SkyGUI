@@ -9,11 +9,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * shared static helpers for drawing GUI elements, including vanilla-style
- */
 public final class GuiDrawer {
 	public static final int COLOR_SLOT_HOVER = 0x80FFFFFF;
+	public static final int COLOR_ENCHANTED_OUTLINE = 0xFFFFFFFF;
 
 	private static final int VANILLA_TEXTURE_SIZE = 256;
 
@@ -50,68 +48,50 @@ public final class GuiDrawer {
 	private static final Identifier SCROLLER_BG_SPRITE =
 			Identifier.withDefaultNamespace("widget/scroller_background");
 
-	private static int containerTextureSize() {
-//		Minecraft mc = Minecraft.getInstance();
-//		if (mc == null) return VANILLA_TEXTURE_SIZE;
-//		TextureManager tm = mc.getTextureManager();
-//		if (tm == null) return VANILLA_TEXTURE_SIZE;
-//		AbstractTexture tex = tm.getTexture(CONTAINER_TEXTURE);
-//		if (tex == null) return VANILLA_TEXTURE_SIZE;
-//		GpuTexture gpu = tex.getTexture();
-//		if (gpu == null) return VANILLA_TEXTURE_SIZE;
-//		int w = gpu.getWidth(0);
-//		return w > 0 ? w : VANILLA_TEXTURE_SIZE;
-		return VANILLA_TEXTURE_SIZE;
-	}
 	public static void drawPanelBackground(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
-		int ts = containerTextureSize();
-		float s = ts / (float) VANILLA_TEXTURE_SIZE;
-		drawHorizontalPanelBand(graphics, x, y, w, 0.0F, 17, ts, s);
+		drawHorizontalPanelBand(graphics, x, y, w, 0.0F, 17);
 
 		int midTop = y + 17;
 		int midBottom = y + h - 7;
 		for (int curY = midTop; curY < midBottom; curY += 18) {
 			int sliceH = Math.min(18, midBottom - curY);
 			graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-					x, curY, 0.0F, scaleV(17.0F, s), 7, sliceH, ts, ts);
+					x, curY, 0.0F, 17.0F, 7, sliceH, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 			graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-					x + w - 7, curY, scaleU(169.0F, s), scaleV(17.0F, s), 7, sliceH, ts, ts);
+					x + w - 7, curY, 169.0F, 17.0F, 7, sliceH, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 			for (int fillY = curY; fillY < curY + sliceH; fillY += 10) {
 				int fh = Math.min(10, curY + sliceH - fillY);
-				tileHorizontal(graphics, x + 7, fillY, w - 14, fh, 7.0F, 4.0F, 162, ts, s);
+				tileHorizontal(graphics, x + 7, fillY, w - 14, fh, 7.0F, 4.0F, 162);
 			}
 		}
 
-		drawHorizontalPanelBand(graphics, x, y + h - 7, w, 215.0F, 7, ts, s);
+		drawHorizontalPanelBand(graphics, x, y + h - 7, w, 215.0F, 7);
 	}
 
 	private static void drawHorizontalPanelBand(
-			GuiGraphicsExtractor graphics, int x, int y, int w, float v, int h, int ts, float s) {
+			GuiGraphicsExtractor graphics, int x, int y, int w, float v, int h) {
 		graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-				x, y, 0.0F, scaleV(v, s), 7, h, ts, ts);
-		tileHorizontal(graphics, x + 7, y, w - 14, h, 7.0F, v, 162, ts, s);
+				x, y, 0.0F, v, 7, h, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
+		tileHorizontal(graphics, x + 7, y, w - 14, h, 7.0F, v, 162);
 		graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-				x + w - 7, y, scaleU(169.0F, s), scaleV(v, s), 7, h, ts, ts);
+				x + w - 7, y, 169.0F, v, 7, h, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 	}
 
 	private static void tileHorizontal(
 			GuiGraphicsExtractor graphics,
 			int x, int y, int totalW, int h,
-			float u, float v, int chunkMax,
-			int ts, float s
+			float u, float v, int chunkMax
 	) {
 		for (int cx = 0; cx < totalW; cx += chunkMax) {
 			int cw = Math.min(chunkMax, totalW - cx);
 			graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-					x + cx, y, scaleU(u, s), scaleV(v, s), cw, h, ts, ts);
+					x + cx, y, u, v, cw, h, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 		}
 	}
 
 	public static void drawPlayerInventoryBackground(GuiGraphicsExtractor graphics, int panelX, int invTopY) {
-		int ts = containerTextureSize();
-		float s = ts / (float) VANILLA_TEXTURE_SIZE;
 		graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-				panelX, invTopY - 1, 0.0F, scaleV(139.0F, s), 176, 83, ts, ts);
+				panelX, invTopY - 1, 0.0F, 139.0F, 176, 83, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 	}
 
 	public static void drawCraftingTableTop(GuiGraphicsExtractor graphics, int panelX, int panelY) {
@@ -179,12 +159,9 @@ public final class GuiDrawer {
 	}
 
 	public static void drawRecessedBox(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
-		int ts = containerTextureSize();
-		float s = ts / (float) VANILLA_TEXTURE_SIZE;
-
 		if (w == 18 && h == 18) {
 			graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-					x, y, scaleU(7.0F, s), scaleV(17.0F, s), 18, 18, ts, ts);
+					x, y, 7.0F, 17.0F, 18, 18, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 			return;
 		}
 
@@ -192,32 +169,32 @@ public final class GuiDrawer {
 		int innerH = Math.max(0, h - 2);
 
 		graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-				x,         y,         scaleU(7.0F,  s), scaleV(17.0F, s), 1, 1, ts, ts);
+				x,         y,         7.0F,  17.0F, 1, 1, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 		graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-				x + w - 1, y,         scaleU(24.0F, s), scaleV(17.0F, s), 1, 1, ts, ts);
+				x + w - 1, y,         24.0F, 17.0F, 1, 1, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 		graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-				x,         y + h - 1, scaleU(7.0F,  s), scaleV(34.0F, s), 1, 1, ts, ts);
+				x,         y + h - 1, 7.0F,  34.0F, 1, 1, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 		graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-				x + w - 1, y + h - 1, scaleU(24.0F, s), scaleV(34.0F, s), 1, 1, ts, ts);
+				x + w - 1, y + h - 1, 24.0F, 34.0F, 1, 1, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 
 		for (int cx = 0; cx < innerW; cx += 16) {
 			int cw = Math.min(16, innerW - cx);
 			graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-					x + 1 + cx, y,         scaleU(8.0F, s), scaleV(17.0F, s), cw, 1, ts, ts);
+					x + 1 + cx, y,         8.0F, 17.0F, cw, 1, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 			graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-					x + 1 + cx, y + h - 1, scaleU(8.0F, s), scaleV(34.0F, s), cw, 1, ts, ts);
+					x + 1 + cx, y + h - 1, 8.0F, 34.0F, cw, 1, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 		}
 
 		for (int cy = 0; cy < innerH; cy += 16) {
 			int ch = Math.min(16, innerH - cy);
 			graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-					x,         y + 1 + cy, scaleU(7.0F,  s), scaleV(18.0F, s), 1, ch, ts, ts);
+					x,         y + 1 + cy, 7.0F,  18.0F, 1, ch, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 			graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-					x + w - 1, y + 1 + cy, scaleU(24.0F, s), scaleV(18.0F, s), 1, ch, ts, ts);
+					x + w - 1, y + 1 + cy, 24.0F, 18.0F, 1, ch, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 			for (int cx = 0; cx < innerW; cx += 16) {
 				int cw = Math.min(16, innerW - cx);
 				graphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_TEXTURE,
-						x + 1 + cx, y + 1 + cy, scaleU(8.0F, s), scaleV(18.0F, s), cw, ch, ts, ts);
+						x + 1 + cx, y + 1 + cy, 8.0F, 18.0F, cw, ch, VANILLA_TEXTURE_SIZE, VANILLA_TEXTURE_SIZE);
 			}
 		}
 	}
@@ -225,6 +202,11 @@ public final class GuiDrawer {
 	public static void drawRaisedButton(GuiGraphicsExtractor graphics, int x, int y, int w, int h, boolean hovered) {
 		Identifier sprite = hovered ? BUTTON_HIGHLIGHTED_SPRITE : BUTTON_SPRITE;
 		graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, w, h);
+	}
+
+	public static void drawHorizontalDivider(GuiGraphicsExtractor graphics, int x, int y, int width) {
+		tileHorizontal(graphics, x, y, width, 1, 8.0F, 17.0F, 16);
+		tileHorizontal(graphics, x, y + 1, width, 1, 8.0F, 34.0F, 16);
 	}
 
 	public static void drawToggleSwitch(
@@ -409,7 +391,4 @@ public final class GuiDrawer {
 		int iconY = y + (h - 16) / 2;
 		graphics.item(icon, iconX, iconY);
 	}
-
-	private static float scaleU(float vanillaU, float scale) {return vanillaU * scale;}
-	private static float scaleV(float vanillaV, float scale) {return vanillaV * scale;}
 }

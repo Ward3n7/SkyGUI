@@ -7,7 +7,6 @@ import net.minecraft.world.item.ItemStack;
 import java.util.List;
 import java.util.Locale;
 
-
 public record SideTab(String id, ItemStack icon, Component label, List<String> keywords) {
 	public SideTab(String id, Item item, String label) {
 		this(id, new ItemStack(item), Component.literal(label), List.of(label.toLowerCase(Locale.ROOT)));

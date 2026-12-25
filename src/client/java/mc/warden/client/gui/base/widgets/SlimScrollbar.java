@@ -3,7 +3,6 @@ package mc.warden.client.gui.base.widgets;
 import mc.warden.client.gui.base.draw.GuiDrawer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-
 public final class SlimScrollbar {
 	private final boolean horizontal;
 	private int offset = 0;

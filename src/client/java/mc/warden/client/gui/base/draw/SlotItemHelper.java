@@ -1,6 +1,7 @@
 package mc.warden.client.gui.base.draw;
 
 import mc.warden.SkyGUI;
+import mc.warden.client.data.MenuTextParsers;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -8,7 +9,10 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 public final class SlotItemHelper {
@@ -54,27 +58,50 @@ public final class SlotItemHelper {
 				|| path.equals("glass_pane");
 	}
 
+	public static boolean isExplicitlyEnchanted(ItemStack stack) {
+		if (stack == null || stack.isEmpty()) {
+			return false;
+		}
+		Boolean glintOverride = stack.get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE);
+		ItemEnchantments enchantments = stack.get(DataComponents.ENCHANTMENTS);
+		boolean hasEnchantments = enchantments != null && !enchantments.isEmpty();
+		return isExplicitlyEnchanted(stack.hasFoil(), glintOverride, hasEnchantments, itemPath(stack));
+	}
+
+	public static boolean isExplicitlyEnchanted(
+			boolean hasFoil,
+			Boolean glintOverride,
+			boolean hasEnchantments,
+			String itemPath
+	) {
+		if (glintOverride != null) {
+			return glintOverride;
+		}
+		if (hasEnchantments) {
+			return true;
+		}
+		if (!hasFoil) {
+			return false;
+		}
+		return !"enchanted_book".equals(itemPath)
+				&& !"written_book".equals(itemPath)
+				&& !"nether_star".equals(itemPath)
+				&& !"experience_bottle".equals(itemPath)
+				&& !"enchanted_golden_apple".equals(itemPath)
+				&& !"end_crystal".equals(itemPath)
+				&& !"debug_stick".equals(itemPath);
+	}
+
 	public static float parseLorePercent(ItemStack stack) {
 		ItemLore lore = stack.get(DataComponents.LORE);
 		if (lore == null) {
 			return -1.0F;
 		}
+		List<String> lines = new ArrayList<>(lore.lines().size());
 		for (Component line : lore.lines()) {
-			String text = line.getString().trim();
-			int pctIdx = text.indexOf('%');
-			if (pctIdx <= 0) {
-				continue;
-			}
-			int start = pctIdx - 1;
-			while (start >= 0 && (Character.isDigit(text.charAt(start)) || text.charAt(start) == '.')) {
-				start--;
-			}
-			String numStr = text.substring(start + 1, pctIdx);
-			if (!numStr.isEmpty()) {
-				return Math.clamp(Float.parseFloat(numStr) / 100.0F, 0.0F, 1.0F);
-			}
+			lines.add(line.getString());
 		}
-		return -1.0F;
+		return MenuTextParsers.parsePercent(lines);
 	}
 
 	public static boolean hasLoreContaining(ItemStack stack, String... lowerNeedles) {
@@ -94,50 +121,15 @@ public final class SlotItemHelper {
 	}
 
 	public static int extractLevel(ItemStack stack) {
-		String name = stack.getHoverName().getString().trim();
-		int lastSpace = name.lastIndexOf(' ');
-		if (lastSpace >= 0 && lastSpace + 1 < name.length()) {
-			String token = name.substring(lastSpace + 1).trim();
-			try {
-				return Integer.parseInt(token);
-			} catch (NumberFormatException ignored) {
-				int roman = parseRoman(token);
-				if (roman > 0) {
-					return roman;
-				}
-			}
-		}
-		return stack.getCount();
+		int parsed = MenuTextParsers.extractLevel(stack.getHoverName().getString());
+		return parsed > 0 ? parsed : stack.getCount();
 	}
 
 	public static int parseRoman(String token) {
-		int total = 0;
-		int prev = 0;
-		for (int i = token.length() - 1; i >= 0; i--) {
-			int val = switch (token.charAt(i)) {
-				case 'I' -> 1;
-				case 'V' -> 5;
-				case 'X' -> 10;
-				case 'L' -> 50;
-				case 'C' -> 100;
-				default -> -1;
-			};
-			if (val < 0) {
-				return -1;
-			}
-			total += val < prev ? -val : val;
-			prev = val;
-		}
-		return total;
+		return MenuTextParsers.parseRoman(token);
 	}
 
 	public static String stripLevelPrefix(String name) {
-		if (name != null && name.startsWith("[Lvl ")) {
-			int close = name.indexOf(']');
-			if (close > 0 && close + 1 < name.length()) {
-				return name.substring(close + 1).trim();
-			}
-		}
-		return name == null ? "" : name;
+		return MenuTextParsers.stripLevelPrefix(name);
 	}
 }
