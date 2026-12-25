@@ -1,3 +1,4 @@
+/* SkyGUI V2 Documentation — Guides & Tutorials */
 window.SKYGUI_DOCS.registerGroup({
 	id: "getting-started",
 	title: "Getting Started",
@@ -5,43 +6,45 @@ window.SKYGUI_DOCS.registerGroup({
 		{
 			id: "overview",
 			kind: "guide",
-			title: "SkyGUI Architecture Overview",
+			title: "SkyGUI V2 Architecture Overview",
 			navLabel: "Overview & Hierarchy",
-			summary: "SkyGUI (v0.0.2, Minecraft 26.2 Fabric) intercepts Hypixel SkyBlock chest-based ContainerScreens by title or menu structure and replaces them with custom resource-pack-aware ContainerScreen subclasses while keeping server packets, item slots, and external mod hooks intact.",
+			summary: "SkyGUI (v0.0.4, Minecraft 26.2 Fabric) intercepts Hypixel SkyBlock chest-based ContainerScreens via ScreenRegistry and replaces them with custom resource-pack-aware SkyGuiScreen screens built on a single SlotLayout + SlotRole contract while keeping server packets, item slots, and external mod hooks intact.",
 			sections: [
 				{
 					heading: "How Screen Interception Works",
 					paragraphs: [
-						"When the server sends an open-screen packet, Fabric's `ScreenEvents.BEFORE_INIT` callback fires inside `ScreenRouter`. Routes registered by title run immediately so there is no vanilla chest flash.",
-						"If no title route matches (or after initial slots populate for layout-detected menus like `RecipeViewScreen`, `NpcShopScreen`, and `UniversalServerScreen`), `MENU_FALLBACKS` checks the chest contents across `BEFORE_INIT`, `AFTER_INIT`, and `END_CLIENT_TICK`.",
-						"Both `BaseScreen` and `ChestGridScreen` extend vanilla `ContainerScreen` (`ChestMenu`) directly, with `ContainerScreenMixin` skipping vanilla `generic_54.png` draws and `skygui.accesswidener` keeping `Slot.x`, `Slot.y`, and `AbstractContainerScreen.imageHeight` synced."
+						"When the server opens a chest screen, Fabric's `ScreenEvents.BEFORE_INIT` callback runs inside `ScreenRegistry`. Excluded titles (`chocolate`, `fast travel`, `travel`, `warp`) are skipped immediately, then routes are resolved in strict priority order: `EXACT` -> `PATTERN` -> `SCOPED_FLOW` -> `FALLBACK` (`RecipeViewScreen`, `UniversalScreen`).",
+						"Disabled registered routes still match during resolution checks and intentionally stay vanilla without falling through to `FALLBACK` (`UniversalScreen`).",
+						"`SkyGuiScreen` extends vanilla `ContainerScreen` (`ChestMenu`) directly, with `ContainerScreenMixin` skipping vanilla `generic_54.png` background blits, `GuiGraphicsExtractorMixin` pinning managed slot render coordinates when resource-pack GUI mods reposition slots, and `skygui.accesswidener` keeping `Slot.x`, `Slot.y`, and `imageHeight` synced."
 					],
 					code:
 `ContainerScreen (Minecraft / ChestMenu)
-├── ChestGridScreen                 (base.screens)         genuine grid + external mod Slot syncing
-│   ├── ExperimentationScreen       (skyblockmenu.utility) Chronomatron / Ultrasequencer / Superpairs
-│   └── UniversalServerScreen       (base.screens)         original slot positions, optional utility bar & inputs
-└── BaseScreen                      (base.screens)         custom panels, side tabs, grid buttons, inventory grid
-    └── ServerScreen                                       server slots, buttons, utility bar, wide upper panel
-        ├── SimpleMenuScreen                               centered non-filler rows + utility bar
-        │   └── NpcShopScreen       (shop)                 auto-detected NPC trades + empty input slot support
-        ├── CardGridScreen          (base.screens.templates) scrollable 2-column cards with progress bars
-        ├── NodeTrackScreen         (base.screens.templates) connected milestone track nodes
-        │   └── AdvancementTreeScreen                      scrollable graph with edges & custom sprites
-        │       └── TieredPerkTreeScreen                   5-row sliding window + left tier rail (Hotm, Hotf)
-        └── SearchableScreen        (base.screens.templates) docked Sign-backed SearchPopup
-            ├── SearchableSubMenuScreen                    SimpleMenuScreen + SearchPopup
-            └── TabbedBrowserScreen                        side tabs + 4x6 grid + ItemCatalog (Bazaar, Auction)`
+└── SkyGuiScreen                              (gui.core)          unified base: SlotLayout, SlotRole, utility bar, SearchPopup host
+    ├── SimpleGridScreen                      (gui.templates)     declarative Spec: trimmed rows or original 9xN grid + inputSlots
+    ├── CardScreen                            (gui.templates)     declarative Spec: 2-column scrollable 74x20 cards + progress bar
+    ├── SearchGridScreen                      (gui.templates)     declarative Spec: TRIMMED / ORIGINAL_GRID / PETS_GRID + SearchPopup
+    ├── PerkTreeScreen                        (gui.templates)     declarative Spec: 204px scissored HOTM/HOTF tree + tier rail + amethyst chime
+    ├── BrowserScreen                         (gui.templates)     declarative Spec: SideTabs + 4x6 grid + ItemCatalog (Bazaar, Auction)
+    ├── UniversalScreen                       (gui.templates)     lowest-priority FALLBACK preserving original layout & empty air inputs
+    ├── SkyblockMenuScreen                    (skyblockmenu)      trimmed feature rows on raised buttons + utility bar
+    ├── BankScreen                            (economy)           original-pos raised buttons + utility bar
+    ├── ForgeScreen                           (mining)            212px scrollable forge cards + duration parsers + finish!! badge
+    ├── StatsEquipmentScreen                  (profile)           paper-doll Armor/Equipment/Pet/Held + 3x3 stats + ProfileCache sync
+    ├── LoadoutsScreen & LoadoutEditScreen    (profile)           344px 4-card LoadoutStorage switcher & 14-slot editor
+    ├── ArmorSetsScreen                       (profile)           real Wardrobe Armor/Equipment slots + toggle switches
+    ├── LevelingScreen & SkillDetailScreen    (progression)       NodeTrack colored milestone tracks + enchanted milestone outlines
+    └── Utility & Island Screens              (skyblockmenu.utility) CraftItem, Anvil, BrewingStand, EnchantItem, Experimentation,
+                                                                  RecipeView, StorageBag, Minion, MinionSub, Calendar`
 				},
 				{
 					heading: "Quick Navigation by Layer",
 					cards: [
-						{ target: "BaseScreen", title: "Base Screens", desc: "Core ContainerScreen foundations, inventory grid, slot sync, and click safety." },
-						{ target: "CardGridScreen", title: "Template Classes", desc: "Reusable card grids, perk trees, advancement graphs, searchable screens, and tabbed browsers." },
-						{ target: "GuiDrawer", title: "Widgets & Drawing", desc: "Resource-pack-safe 9-slice panels, recessed boxes, scrollbars, popups, and text helpers." },
-						{ target: "ScreenRouter", title: "Routing, Config & Data", desc: "Route registration, sign bridge, /skygui categorized config, and JSON caches." },
-						{ target: "tutorial-existing", title: "Tutorial: Add a Screen", desc: "Step-by-step guide to creating new screens using existing base/template classes." },
-						{ target: "contributors", title: "Contributor Guide", desc: "Project rules, mod compatibility checklist, and build verification workflow." }
+						{ target: "SkyGuiScreen", title: "Core GUI Framework", desc: "Unified SkyGuiScreen base, SlotLayout builder, SlotRole permissions, and SlotSelectors." },
+						{ target: "SimpleGridScreen", title: "Template Classes", desc: "Config-driven templates declared via ScreenDefinitions without extra subclasses." },
+						{ target: "GuiDrawer", title: "Widgets & Drawing", desc: "Resource-pack-aware 9-slice frames, bevel dividers, scrollbars, popups, and text helpers." },
+						{ target: "ScreenRegistry", title: "Routing, Config & Testing", desc: "Priority router, ScopeBehavior, SignSearchBridge, /skygui debug, and JUnit fixtures." },
+						{ target: "tutorial-existing", title: "Tutorial: Add a Screen", desc: "Declarative route registration in ScreenDefinitions or full SkyGuiScreen subclasses." },
+						{ target: "contributors", title: "Contributor Guide", desc: "V2 design invariants, mod compatibility rules, and ./gradlew build verification." }
 					]
 				}
 			]
@@ -51,7 +54,7 @@ window.SKYGUI_DOCS.registerGroup({
 			kind: "guide",
 			title: "Contributor Guide & Conventions",
 			navLabel: "Contributors & Rules",
-			summary: "Guidelines for contributors working on SkyGUI screens, base templates, mixins, or documentation so changes stay consistent, mod-compatible, and clean.",
+			summary: "Architecture invariants and coding conventions for contributors extending SkyGUI V2 templates, custom screens, parsers, or mixins.",
 			sections: [
 				{
 					heading: "1. Repository Layout",
@@ -59,38 +62,39 @@ window.SKYGUI_DOCS.registerGroup({
 						headers: ["Package", "Responsibility"],
 						rows: [
 							["`mc.warden`", "Common mod entrypoint (`SkyGUI`), `MOD_ID = \"skygui\"`, `SkyGUI.id(path)` helper."],
-							["`mc.warden.client`", "Client initialization (`SkyGUIClient`) registering listeners, `/skygui`, and all routes."],
-							["`mc.warden.client.config`", "Categorized configuration persistence (`SkyGuiConfig`), UI (`SkyGuiConfigScreen`), and row entries (`ConfigEntry`)."],
-							["`mc.warden.client.data`", "Disk persistence (`LoadoutStorage`, `ProfileCache`, `ItemCatalog`), JSON item codec, Hypixel API client, and `MathEvaluator`."],
-							["`mc.warden.client.gui`", "`ScreenRouter`, `SignSearchBridge`, base classes, templates, widgets, and all feature screens."],
-							["`mc.warden.client.mixin`", "Client mixins for `ContainerScreen`, `InventoryScreen`, `AbstractRecipeBookScreen`, and `AbstractSignEditScreen`."]
+							["`mc.warden.client`", "Client setup (`SkyGUIClient`) registering `/skygui` commands, listeners, and `ScreenRegistry`."],
+							["`mc.warden.client.config`", "Categorized configuration (`SkyGuiConfig`, `debugMode`) persisted in `config/skygui/config.json`, plus `SkyGuiConfigScreen`."],
+							["`mc.warden.client.data`", "Pure-Java `MenuTextParsers`, `ItemCatalog`, `BazaarCatalog`, `AuctionCatalog`, `LoadoutStorage`, `ProfileCache`, `UpdateChecker`, `MathEvaluator`, `ItemJsonCodec`."],
+							["`mc.warden.client.debug`", "`MenuFixtureDumper` (`[D]` copy + `/skygui dump`) and `MenuGalleryManager` (`/skygui gallery`)."],
+							["`mc.warden.client.gui`", "`ScreenRegistry`, `ScreenDefinitions`, `core/`, `base/draw/`, `base/widgets/`, `templates/`, `hud/`, `economy/`, `mining/`, `profile/`, `progression/`, and `skyblockmenu/`."],
+							["`mc.warden.client.mixin`", "Mixins for `ContainerScreen`, `GuiGraphicsExtractor`, `InventoryScreen`, `AbstractRecipeBookScreen`, `AbstractSignEditScreen`, and `SoundManager`."]
 						]
 					}
 				},
 				{
-					heading: "2. Essential Rules for Every Screen",
+					heading: "2. Essential Rules for Every V2 Screen",
 					bullets: [
-						"**Preserve user comments & docs:** Do not remove or rewrite existing comments or docstrings in files you edit unless asked.",
-						"**Keep `ContainerScreen` compatibility:** Always call `super.init()` and `super.extractBackground(...)` in custom screen bases so external mods (Skyblocker Quick Navigation tabs, SkyHanni buttons/solvers, Firmament overlays) still initialize and draw.",
-						"**Sync `Slot.x` and `Slot.y`:** Every visible slot must sync `slot.x` and `slot.y` relative to `(leftPos, topPos)` inside `syncContainerSlotPositions()`. Unused/hidden slots must remain at `(-10000, -10000)` so vanilla `extractContents` never draws phantom highlights on blank background.",
-						"**Never grab menu buttons onto the cursor:** Use `clickServerButton(...)` (or `ChestGridScreen.slotClicked` snapshot/restore when `!isInputSlot`) for buttons; reserve `clickContainerSlot(...)` exclusively for real item-storage/input slots (`CraftItemScreen`, `StorageBagScreen`, `ArmorSetsScreen` gear rows, `StatsEquipmentScreen` gear slots, `UniversalServerScreen` declared input slots).",
-						"**Route registration order matters:** Title-specific routes must be registered in `SkyGUIClient` *before* catch-all matchers (`SimpleMenuScreen`) and `MENU_FALLBACKS` (`RecipeViewScreen`, `NpcShopScreen`, `UniversalServerScreen`). Note `PetsScreen` explicitly excludes `\"offer pets\"` so it doesn't shadow George's screen."
+						"**Single source of truth (`SlotLayout`):** Declare every container slot's `SlotRole` (`HIDDEN`, `BUTTON`, `DISPLAY`, `INPUT`, `UTILITY`) and `(x, y)` inside `buildLayout(SlotLayout.Builder)`. Unmapped slots default to `HIDDEN` at `-10000`.",
+						"**Protect non-input slots from cursor grabs:** Never mark menu buttons as `SlotRole.INPUT`. `SkyGuiScreen.slotClicked(...)` enforces `blocksCursorGrab()` automatically for `BUTTON`, `DISPLAY`, and `UTILITY`.",
+						"**Keep parsers & layout logic pure Java:** Add regex, level, timer, and duration helpers to `MenuTextParsers` and pure predicates to `SlotSelectors`/`SlotItemHelper` so JUnit tests run headlessly without booting Minecraft.",
+						"**Let `super.extractSlot` run:** Avoid bypassing `SkyGuiScreen.extractSlot(...)` when drawing `BUTTON`/`UTILITY` slots; `GuiGraphicsExtractorMixin` keeps coordinates pinned to `SlotLayout` while preserving Catharsis / FurfSky slot-context textures.",
+						"**Mind route priority & `ScopeBehavior`:** Declare specific routes (`offer_pets`, `tiered_achievements`, `bestiary_milestones`, `loadout_edit`, `minion_sub`) before general patterns, and use `ScopeBehavior.ENTER` / `PRESERVE` only for multi-step child flows."
 					]
 				},
 				{
 					heading: "3. Dependencies, Tooling & Release Checklist",
 					bullets: [
-						"**Toolchain:** Java `>=25`, Minecraft `~26.2`, Fabric Loader `>=0.20.1`, Fabric API (`*`). No third-party runtime libraries.",
-						"**Access Widener:** `src/main/resources/skygui.accesswidener` exposes mutable `Slot.x`, `Slot.y`, and `AbstractContainerScreen.imageHeight`. Run `./gradlew validateAccessWidener build` after touching it.",
-						"**Versioning:** Bump `version=...` in `gradle.properties`. Both `fabric.mod.json` and `SkyGuiConfig.MOD_VERSION` read it automatically at build/runtime.",
-						"**Build verification:** Always verify edits with `./gradlew build` before opening a PR or committing."
+						"**Toolchain:** Java `>=25`, Minecraft `26.2`, Fabric Loader `>=0.20.1`, Fabric API. JUnit Jupiter `5.11.4` for tests.",
+						"**Access Widener:** `src/main/resources/skygui.accesswidener` exposes mutable `Slot.x`, `Slot.y`, and `AbstractContainerScreen.imageHeight`.",
+						"**Versioning:** Bump `version=...` in `gradle.properties`. Both `fabric.mod.json` and `SkyGuiConfig.MOD_VERSION` read it automatically.",
+						"**Verification:** Run `./gradlew build --rerun-tasks` (compiles mod, validates access widener, and runs all 9 JUnit suites)."
 					],
 					code:
-`# Build mod & verify access widener + client classes
-./gradlew build
+`# Build mod, validate mixins/access widener, and run all JUnit tests
+./gradlew build --rerun-tasks
 
 # Output JAR
-build/libs/skygui-0.0.2.jar`
+build/libs/skygui-0.0.4.jar`
 				}
 			]
 		},
@@ -99,29 +103,69 @@ build/libs/skygui-0.0.2.jar`
 			kind: "guide",
 			title: "Custom Resource Pack Guide",
 			navLabel: "Resource Packs & CIT",
-			summary: "How texture pack creators and developers can theme SkyGUI panels, slot placeholders, milestone nodes, and HOTM/HOTF perk trees using Minecraft's sprite atlas and CIT/item_model overrides.",
+			summary: "How texture packs theme SkyGUI panels, beveled dividers, slot placeholders, milestone nodes, and HOTM/HOTF perk trees while preserving Catharsis slot-context item models.",
 			sections: [
 				{
 					heading: "Sprite Lookup & Namespace",
 					paragraphs: [
-						"All custom SkyGUI sprites live under `assets/skygui/textures/gui/sprites/<path>.png`. Checking happens dynamically via `GuiDrawer.hasGuiSprite(Identifier)` against the active `ResourceManager`."
+						"Custom SkyGUI sprites live under `assets/skygui/textures/gui/sprites/<path>.png` and are checked dynamically via `GuiDrawer.hasGuiSprite(Identifier)`."
 					],
 					table: {
 						headers: ["Feature", "Sprite Path (`assets/skygui/textures/gui/sprites/...`)", "Used By"],
 						rows: [
 							["Equipment Placeholders", "`container/slot/necklace.png`, `cloak.png`, `belt.png`, `gloves.png`", "`StatsEquipmentScreen`, `ArmorSetsScreen`, `InventoryOverlayHelper`"],
 							["Minion Placeholders", "`container/slot/minion_skin.png`, `minion_fuel.png`, `minion_shipping.png`, `minion_upgrade.png`", "`MinionScreen`"],
-							["Track Milestone Nodes", "`node/unlocked.png`, `node/in_progress.png`, `node/locked.png`, `node/hovered.png`", "`NodeTrackScreen` (`SkillDetailScreen`, `LevelingScreen`)"],
-							["HOTM / HOTF Perks & Tiers", "`<prefix>/background.png`, `node_unlocked.png`, `node_in_progress.png`, `node_locked.png`, `node_hovered.png`, `tier_<N>.png`, `tier_unlocked.png`, `tier_in_progress.png`, `tier_locked.png`, `tier_hovered.png` (where `<prefix>` is `hotm`, `hotf`, or fallback `tree`)", "`AdvancementTreeScreen`, `TieredPerkTreeScreen`, `Hotm`, `Hotf`"]
+							["Track Milestone Nodes", "`node/unlocked.png`, `node/in_progress.png`, `node/locked.png`, `node/hovered.png`", "`SkillDetailScreen`, `LevelingScreen`"],
+							["HOTM / HOTF Perks & Tiers", "`<prefix>/background.png`, `node_unlocked.png`, `node_locked.png`, `node_gold.png`, `node_hovered.png`, `tier_<N>.png`, `tier_unlocked.png`, `tier_in_progress.png`, `tier_locked.png`, `tier_hovered.png` (`prefix` = `hotm` or `hotf`)", "`PerkTreeScreen`"]
 						]
 					}
 				},
 				{
-					heading: "Vanilla UI & CIT / Catharsis Compatibility",
+					heading: "Vanilla UI, Dark-Mode Packs & Catharsis Compatibility",
 					bullets: [
-						"**Dark-mode / UI packs:** Panels, recessed boxes, buttons, scrollbars, and crafting/anvil/brewing tops pull from `minecraft` namespace textures/sprites (`generic_54.png`, `widget/button`, `widget/scroller`, `container/slot/helmet`, etc.).",
-						"**Custom item models (FurfSky Reborn + Catharsis):** `BaseScreen.renderContainerSlotItem(...)` renders slots through `this.extractSlot(...)` translated to the target slot pixel, preserving custom `item_model` overrides and Catharsis CIT hooks."
+						"**Panels, buttons, dividers & scrollbars:** `GuiDrawer` samples `textures/gui/container/generic_54.png` (including `drawHorizontalDivider` using `v = 17` and `v = 34` bevel rows), `widget/button`, `widget/scroller`, and `widget/scroller_background`, so light, dark-mode, and custom UI packs automatically restyle SkyGUI chrome.",
+						"**Slot-context item textures (Catharsis + FurfSky):** `SkyGuiScreen.extractSlot(...)` always delegates through `super.extractSlot(...)`, preserving `catharsis:slot` / CIT item overrides.",
+						"**Coordinate pinning:** `GuiGraphicsExtractorMixin` overrides `item(...)` and `itemDecorations(...)` `(x, y)` coordinates back to `SlotLayout` during `super.extractSlot(...)` so pack `gui_modifiers` cannot shift utility buttons onto neighboring slots.",
+						"**Unlocked milestone outline:** `SkillDetailScreen` draws a crisp `1px` white outline (`GuiDrawer.COLOR_ENCHANTED_OUTLINE = 0xFFFFFFFF`) around milestone nodes whose `ItemStack` passes `SlotItemHelper.isExplicitlyEnchanted(...)`."
 					]
+				}
+			]
+		},
+		{
+			id: "commands-testing",
+			kind: "guide",
+			title: "Commands, Debug Mode & Testing Toolkit",
+			navLabel: "Commands & Testing",
+			summary: "Client commands, debug button toggle, offline fixture gallery, crash-safe vanilla fallback, and headless JUnit test suites built into SkyGUI v0.0.4.",
+			sections: [
+				{
+					heading: "In-Game Client Commands",
+					table: {
+						headers: ["Command", "Behavior"],
+						rows: [
+							["`/skygui`", "Opens `SkyGuiConfigScreen` (`config/skygui/config.json`) to toggle individual screens between `Styled` and `Vanilla`."],
+							["`/skygui debug`", "Toggles `debugMode` (`true` <-> `false`) and shows a colored `SystemToast` pop-up + overlay message (`ENABLED` green / `DISABLED` red)."],
+							["`/skygui debug <true|false>`", "Explicitly sets whether the `[D]` (`Copy Debug Info`) header button is visible in `SkyGuiScreen`s."],
+							["`/skygui dump`", "Saves the last opened chest menu as a scrubbed JSON fixture under `config/skygui/dumps/` via `MenuFixtureDumper`."],
+							["`/skygui gallery`", "Opens saved fixtures offline via `MenuGalleryManager` (`<-`/`->` or `P`/`N` cycles screens, `ESC` exits)."]
+						]
+					}
+				},
+				{
+					heading: "Automated JUnit Test Suites (`src/test/java/mc/warden/`)",
+					table: {
+						headers: ["Test Class", "What It Verifies"],
+						rows: [
+							["`ScreenRegistryTest`", "Normalization, multi-page titles, exclusions, disabled routes blocking `FALLBACK`, and `ScopeBehavior` transitions."],
+							["`ScreenDefinitionsTest`", "Priority routing table across all V2 screens (`Offer Pets` vs `Pets`, `Bestiary Milestones` vs `Bestiary`, `Loadouts` -> `LoadoutEdit`, `Bazaar`, etc.)."],
+							["`UniversalScreenTest`", "Universal fallback isolation, blank stained/clear glass detection, and disabled registered menu behavior."],
+							["`MenuTextParsersTest` & `MenuTextParsersFuzzTest`", "Roman numerals, pet prefix stripping, lore percentages, timers, durations, loadout key sanitization, and malformed/empty fuzz inputs."],
+							["`ProfileCacheTest`", "Pet key normalization across `[Lvl N]`, `§` formatting, cosmetic stars, and own vs inspected/offer Pets title filtering."],
+							["`SlotItemHelperTest`", "`isExplicitlyEnchanted(...)` behavior for `ENCHANTMENT_GLINT_OVERRIDE`, enchantments, and natural-foil items (`enchanted_book`, `written_book`, `nether_star`, `experience_bottle`)."],
+							["`SkyGuiConfigDebugTest`", "`debugMode` default `false`, `toggleDebugMode()`, and `setDebugMode(...)`."],
+							["`UpdateCheckerTest`", "GitHub Releases JSON parsing, `skygui-` / `v` tag normalization, semver comparison, and Hypixel hostname matching."]
+						]
+					}
 				}
 			]
 		}
@@ -135,194 +179,121 @@ window.SKYGUI_DOCS.registerGroup({
 		{
 			id: "tutorial-existing",
 			kind: "guide",
-			title: "Tutorial 1: Adding a Screen Using Existing Base Classes",
-			navLabel: "1. Use Existing Base Classes",
-			summary: "How to choose the right base class or template for a Hypixel SkyBlock menu, create the screen class, wire a `/skygui` config option, and register it cleanly in `ScreenRouter`.",
+			title: "Tutorial 1: Adding a Screen (Declarative or Custom)",
+			navLabel: "1. Add a New Screen",
+			summary: "How to add new Hypixel SkyBlock menus in SkyGUI V2 — either declaratively in `ScreenDefinitions` with zero new classes, or as a custom `SkyGuiScreen` subclass.",
 			sections: [
 				{
-					heading: "Step 1: Choose the Right Base Class",
+					heading: "Step 1: Choose the Right Approach",
 					table: {
-						headers: ["Menu Type", "Recommended Base", "Examples in Repo"],
+						headers: ["Menu Type", "Recommended Approach", "Examples in Repo"],
 						rows: [
-							["Needs 100% original server slot positions, bottom bar intact, or SkyHanni/Skyblocker slot solvers", "`ChestGridScreen` or `UniversalServerScreen`", "`ExperimentationScreen`, `Confirm Process`, `Offer Pets`"],
-							["Centered rows of items + bottom utility bar", "`SimpleMenuScreen` (just add title to `matchesTitle`)", "Collections, Achievements, Quests"],
-							["2-column scrollable stat/progress cards", "`CardGridScreen`", "`SkillsScreen`, `ActiveEffectsScreen`, `StatsBreakdownScreen`"],
-							["Simple sub-menu with Sign-backed search popup", "`SearchableSubMenuScreen`", "`BestiaryScreen`, `RecipeBookScreen`, `RngMeterScreen`"],
-							["Left/Right side tabs + 4x6 catalog browser", "`TabbedBrowserScreen`", "`BazaarScreen`, `AuctionScreen`"],
-							["Custom gear grid with slot placeholders & toggle switches", "`ServerScreen`", "`ArmorSetsScreen`, `BrewingStandScreen`, `AnvilScreen`, `LoadoutsScreen`"]
+							["Trimmed sub-menu or fixed grid with optional inputs", "`SimpleGridScreen` (`Spec.trimmed()` / `Spec.originalGrid()`)", "`Confirm Process`, `Offer Pets`, `Collections`, `SkyBlock Tiered Achievements`"],
+							["2-column scrollable stat/progress cards", "`CardScreen` (`Spec.defaults()` + withers)", "`Your Skills`, `Stats Breakdown`, `Active Effects`"],
+							["Searchable menu with Sign-backed right popup", "`SearchGridScreen` (`Spec.trimmed()` / `originalGrid()` / `petsGrid()`)", "`Pets`, `Bestiary`, `Recipe Book`, `Enchantment Guide`, `RNG Meter`"],
+							["Category SideTabs + 4x6 grid + ItemCatalog search", "`BrowserScreen` (`Spec.bazaar` / `Spec.auction`)", "`Bazaar`, `Auction House` + child order/BIN flows"],
+							["Custom coordinates, widgets, or animations", "Subclass `SkyGuiScreen` + implement `buildLayout(...)`", "`ForgeScreen`, `StatsEquipmentScreen`, `LoadoutsScreen`, `CalendarScreen`"]
 						]
 					}
 				},
 				{
-					heading: "Step 2: Quickest Path — UniversalServerScreen Factory",
+					heading: "Step 2: Declarative Route in `ScreenDefinitions`",
 					paragraphs: [
-						"For menus that only need filler glass hidden, original slot layout preserved, optional item-input slots unlocked, and the bottom utility bar centered, you don't even need a new class — register `UniversalServerScreen` directly in `SkyGUIClient`:"
+						"For any menu fitting a template, add a `SkyGuiConfig.ScreenOption` and register its `Spec` inside `ScreenDefinitions.registerAll(ScreenRegistry)`:"
 					],
 					code:
-`// Standard bottom row kept intact:
-ScreenRouter.register(
-    lower -> lower.equals("my menu"),
-    UniversalServerScreen::new,
-    false,
-    () -> SkyGuiConfig.isStyled(ScreenOption.UNIVERSAL_MENUS)
-);
-
-// With centered bottom utility bar (Go Back / Prev / Next; Close hidden):
-ScreenRouter.register(
-    lower -> lower.equals("confirm process"),
-    UniversalServerScreen::withUtilityBar,
-    false,
-    () -> SkyGuiConfig.isStyled(ScreenOption.FORGE)
-);
-
-// With specific interactive item-input slots (e.g. slot 13 kept visible & placeable):
-ScreenRouter.register(
-    lower -> lower.equals("offer pets"),
-    (menu, inv, title) -> UniversalServerScreen.withInputAndUtilityBar(menu, inv, title, 13),
-    false,
-    () -> SkyGuiConfig.isStyled(ScreenOption.NPC_SHOPS)
+`SimpleGridScreen.Spec museumSpec = SimpleGridScreen.Spec.trimmed();
+registry.pattern(
+    "museum",
+    lower -> lower.equals("museum") || lower.startsWith("museum "),
+    (m, inv, t) -> new SimpleGridScreen(m, inv, t, museumSpec),
+    () -> SkyGuiConfig.isStyled(ScreenOption.SIMPLE_MENUS)
 );`
 				},
 				{
-					heading: "Step 3: Full Custom Screen Subclassing `ServerScreen`",
+					heading: "Step 3: Custom Subclass Extending `SkyGuiScreen`",
 					paragraphs: [
-						"Create your class under `mc.warden.client.gui.<domain>` with a `(AbstractContainerMenu menu, Inventory playerInventory, Component title)` constructor and static `matchesTitle(String lowerTitle)`. Remember to override `syncContainerSlotPositions()` if your layout renders standard slots so `hoveredSlot` and external mods align."
+						"Create a subclass in `mc.warden.client.gui.<domain>`, define a `(AbstractContainerMenu menu, Inventory playerInventory, Component title)` constructor, declare slots in `buildLayout(SlotLayout.Builder)`, and draw custom chrome in `drawContentExtras(...)`:"
 					],
 					code:
-`package mc.warden.client.gui.skyblockmenu.profile;
+`package mc.warden.client.gui.skyblockmenu.utility;
 
 import mc.warden.client.gui.base.draw.GuiDrawer;
 import mc.warden.client.gui.base.draw.SlotItemHelper;
-import mc.warden.client.gui.base.screens.ServerScreen;
+import mc.warden.client.gui.core.SkyGuiScreen;
+import mc.warden.client.gui.core.SlotLayout;
+import mc.warden.client.gui.core.SlotRole;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 
-public class ExampleCustomScreen extends ServerScreen {
+public class ExampleCustomScreen extends SkyGuiScreen {
     private static final int INPUT_SLOT = 13;
-    private static final int TOGGLE_SLOT = 22;
+    private static final int ACTION_SLOT = 22;
 
     public ExampleCustomScreen(AbstractContainerMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, 3, UTILITY_BAR_EXTRA_HEIGHT);
     }
 
-    public static boolean matchesTitle(String lowerTitle) {
-        return lowerTitle.equals("example menu");
-    }
-
     @Override
-    protected void syncContainerSlotPositions() {
+    protected void buildLayout(SlotLayout.Builder builder) {
         int total = getContainerSlotCount();
         if (INPUT_SLOT < total) {
-            this.menu.getSlot(INPUT_SLOT).x = serverSlotX(INPUT_SLOT) - this.leftPos + SLOT_PADDING;
-            this.menu.getSlot(INPUT_SLOT).y = serverSlotY(INPUT_SLOT) - this.topPos + SLOT_PADDING;
+            builder.placeGrid(INPUT_SLOT, SlotRole.INPUT, INPUT_SLOT % GRID_COLS, INPUT_SLOT / GRID_COLS, CONTENT_X_OFFSET, CONTENT_Y_OFFSET, SLOT_SIZE);
         }
-        syncUtilityBarSlotPositions(getSubMenuUtilitySlots());
+        if (ACTION_SLOT < total && !SlotItemHelper.isGlassPane(this.menu.getSlot(ACTION_SLOT).getItem())) {
+            builder.set(ACTION_SLOT, SlotRole.BUTTON, CONTENT_X_OFFSET + 4 * SLOT_SIZE + SLOT_PADDING, CONTENT_Y_OFFSET + 2 * SLOT_SIZE + SLOT_PADDING, false);
+        }
+        placeBottomUtilityBar(builder);
     }
 
     @Override
-    protected ItemStack renderContentSlots(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        ItemStack hovered = ItemStack.EMPTY;
-        int total = getContainerSlotCount();
-
-        if (INPUT_SLOT < total) {
-            hovered = renderServerSlot(graphics, INPUT_SLOT, serverSlotX(INPUT_SLOT), serverSlotY(INPUT_SLOT), mouseX, mouseY);
-        }
-        if (TOGGLE_SLOT < total) {
-            ItemStack toggle = this.menu.getSlot(TOGGLE_SLOT).getItem();
-            boolean on = SlotItemHelper.itemPath(toggle).equals("lime_dye");
-            int sx = serverSlotX(TOGGLE_SLOT) + 1;
-            int sy = serverSlotY(TOGGLE_SLOT) + 4;
-            boolean isHov = isInside(mouseX, mouseY, sx, sy, 16, 10);
-            GuiDrawer.drawToggleSwitch(graphics, sx, sy, 16, 10, on, false, isHov);
-            if (isHov) hovered = toggle;
-        }
-
-        ItemStack util = renderUtilityBar(graphics, getSubMenuUtilitySlots(), mouseX, mouseY);
-        return !util.isEmpty() ? util : hovered;
-    }
-
-    @Override
-    protected boolean handleContentSlotClick(double mx, double my, int button, boolean shiftDown) {
-        ContainerInput input = shiftDown ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
-        if (handleUtilityBarClick(getSubMenuUtilitySlots(), mx, my, button, input)) return true;
-
-        int total = getContainerSlotCount();
-        if (INPUT_SLOT < total && isServerSlotHit(INPUT_SLOT, mx, my)) {
-            clickContainerSlot(INPUT_SLOT, button, input); // real item slot
-            return true;
-        }
-        if (TOGGLE_SLOT < total && isInside(mx, my, serverSlotX(TOGGLE_SLOT) + 1, serverSlotY(TOGGLE_SLOT) + 4, 16, 10)) {
-            playClickSound();
-            clickServerButton(TOGGLE_SLOT, button, input); // non-grabbing button
-            return true;
-        }
-        return false;
+    protected void drawContentExtras(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        drawRaisedButtonForSlot(graphics, mouseX, mouseY, ACTION_SLOT);
     }
 }`
 				},
 				{
-					heading: "Step 4: Register in `SkyGuiConfig` & `SkyGUIClient`",
-					paragraphs: [
-						"1. Add an enum constant to `SkyGuiConfig.ScreenOption` under the appropriate `Category` (`GENERAL`, `PROFILE_GEAR`, `PROGRESSION`, `MINING`, `FORAGING`, `ECONOMY_SHOPS`, or `STATIONS_UTILITIES`) and optional `section` name.",
-						"2. Register the route in `SkyGUIClient.onInitializeClient()` before `SimpleMenuScreen` and fallbacks. Pass `stickyFlow = true` only if anonymous sub-menus opened from this screen should inherit the same wrapper."
-					],
+					heading: "Step 4: Register Option & Verify",
 					code:
-`// In SkyGuiConfig.ScreenOption:
-EXAMPLE_MENU("example_menu", Category.GENERAL, "", "Example Menu", "Custom SkyBlock menu"),
-
-// In SkyGUIClient.onInitializeClient():
-ScreenRouter.register(
-    ExampleCustomScreen::matchesTitle,
-    ExampleCustomScreen::new,
-    false,
-    () -> SkyGuiConfig.isStyled(ScreenOption.EXAMPLE_MENU)
-);`
+`// 1) Add constant in SkyGuiConfig.ScreenOption
+// 2) Register in ScreenDefinitions.registerAll(registry)
+// 3) Run full build & tests:
+./gradlew build --rerun-tasks`
 				}
 			]
 		},
 		{
 			id: "tutorial-base",
 			kind: "guide",
-			title: "Tutorial 2: Creating a Custom Base / Template Class",
-			navLabel: "2. Create a Custom Base Class",
-			summary: "How to build a reusable abstract template under `gui/base/screens/templates/` (or directly on `BaseScreen` / `ChestGridScreen`), handle scrolling, sync slot coordinates, and expose clean hooks for subclasses.",
+			title: "Tutorial 2: Creating a Reusable Spec Template",
+			navLabel: "2. Build a Template",
+			summary: "How to build a config-driven `gui/templates/*Screen.java` template powered by an immutable `Spec` record, `SlotLayout`, `SlimScrollbar`, and `SkyGuiScreen` helpers.",
 			sections: [
 				{
-					heading: "When to Extend `ServerScreen` vs `ChestGridScreen` vs `BaseScreen`",
-					bullets: [
-						"**Extend `ServerScreen`** when building a reusable custom layout (card lists, node graphs, perk trees, side-tabbed browsers, or custom-width panels via `drawWideUpperPanelFrame`).",
-						"**Extend `ChestGridScreen`** when subclasses must stay tightly bound to vanilla 9×N `ContainerScreen` slot drawing (`super.extractSlot(...)` directly without manual slot loop) for third-party slot solvers.",
-						"**Extend `BaseScreen` directly** only if you are inventing a completely non-server container view that supplies its own `getActiveMenu()` and tab/button lifecycle."
-					]
-				},
-				{
-					heading: "Lifecycle Contract for Template Authors",
+					heading: "V2 Template Anatomy",
 					table: {
-						headers: ["Hook / Responsibility", "Why It Matters"],
+						headers: ["Part", "Responsibility"],
 						rows: [
-							["`protected` constructor taking `(menu, playerInventory, title, ...)`", "Lets subclasses stay one-liners while hiding layout row math (`computeUpperRows` / `UTILITY_BAR_EXTRA_HEIGHT`)."],
-							["`setupTabs()` & `onTabSelected(SideTab)`", "Implement empty defaults if your template doesn't use side tabs (as `ServerScreen` already does) so subclasses don't have to implement them."],
-							["`syncContainerSlotPositions()`", "Resetting unused container slots to `(-10000, -10000)` is automatic in `BaseScreen`; only map slots your template actually draws at 16×16 vanilla coordinates."],
-							["`SlimScrollbar` forwarding", "If your template scrolls, forward `mouseReleased` -> `scrollbar.handleMouseUp()`, `mouseDragged` -> `scrollbar.handleMouseDrag(...)`, and `mouseScrolled` -> `scrollbar.scrollBy(...)`."],
-							["Abstract data hooks + default helpers", "Define small abstract methods (like `getCardSlots()` in `CardGridScreen` or `buildNodes(...)` in `AdvancementTreeScreen`) and keep click/scroll plumbing `final` or pre-wired."]
+							["`public record Spec(...)`", "Holds layout flags, slot selectors, extractors, and factory helpers (`defaults()`, `with...()`), keeping `ScreenDefinitions` purely declarative."],
+							["`buildLayout(SlotLayout.Builder)`", "Maps visible entries using `builder.set(...)`, `builder.placeGrid(...)`, or `placeBottomUtilityBar(builder)`; hidden/off-viewport slots stay unmapped (`HIDDEN`)."],
+							["`drawContentExtras(...)`", "Renders raised card frames (`GuiDrawer.drawRaisedButton`), progress meters, `SlimScrollbar`, and custom hover tooltips."],
+							["`handleCustomClick(...)` + scroll/drag", "Captures scrollbar drags, card clicks (forwarding via `slotClicked(..., ContainerInput)`), and wheel scrolling cleanly."]
 						]
 					}
 				},
 				{
-					heading: "Complete Example: `ChecklistRowScreen` Template",
-					paragraphs: [
-						"Here is a minimal, production-ready template in `mc.warden.client.gui.base.screens.templates` that displays any list of server slots as full-width scrollable rows with a status badge, progress bar, and utility bar:"
-					],
+					heading: "Minimal V2 Template Example (`ChecklistTemplateScreen`)",
 					code:
-`package mc.warden.client.gui.base.screens.templates;
+`package mc.warden.client.gui.templates;
 
 import mc.warden.client.gui.base.draw.GuiDrawer;
-import mc.warden.client.gui.base.screens.ServerScreen;
 import mc.warden.client.gui.base.widgets.SlimScrollbar;
+import mc.warden.client.gui.core.SkyGuiScreen;
+import mc.warden.client.gui.core.SlotLayout;
+import mc.warden.client.gui.core.SlotRole;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -333,117 +304,72 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 
-public abstract class ChecklistRowScreen extends ServerScreen {
-    protected static final int ROW_W = 148;
-    protected static final int ROW_H = 20;
-    protected static final int ROW_GAP = 2;
-    protected static final int VISIBLE_ROWS = 4;
-    protected static final int SCROLLBAR_W = 6;
+public class ChecklistTemplateScreen extends SkyGuiScreen {
+    public record Spec(List<Integer> slots, int visibleRows) {}
 
+    private static final int ROW_W = 148, ROW_H = 20, ROW_GAP = 2, SCROLLBAR_W = 6;
+    private final Spec spec;
     private final SlimScrollbar scrollbar = new SlimScrollbar(false);
 
-    protected ChecklistRowScreen(AbstractContainerMenu menu, Inventory playerInventory, Component title) {
-        super(menu, playerInventory, title, 5, UTILITY_BAR_EXTRA_HEIGHT);
-    }
-
-    // Abstract hook subclasses must implement
-    protected abstract List<Integer> getRowSlots();
-
-    // Optional hook with sensible default
-    protected String getRowSubtitle(ItemStack stack) {
-        return "";
+    public ChecklistTemplateScreen(AbstractContainerMenu menu, Inventory inv, Component title, Spec spec) {
+        super(menu, inv, title, 5, UTILITY_BAR_EXTRA_HEIGHT);
+        this.spec = spec;
     }
 
     @Override
-    protected ItemStack renderContentSlots(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        List<Integer> slots = getRowSlots();
-        int maxScroll = Math.max(0, slots.size() - VISIBLE_ROWS);
+    protected void buildLayout(SlotLayout.Builder builder) {
+        int maxScroll = Math.max(0, this.spec.slots().size() - this.spec.visibleRows());
         this.scrollbar.clamp(maxScroll);
-
-        ItemStack hovered = ItemStack.EMPTY;
-        int startX = this.panelX + CONTENT_X_OFFSET + 3;
-        int startY = this.panelY + CONTENT_Y_OFFSET + 3;
-        int count = Math.min(VISIBLE_ROWS, Math.max(0, slots.size() - this.scrollbar.offset()));
-
+        int start = this.scrollbar.offset();
+        int count = Math.min(this.spec.visibleRows(), Math.max(0, this.spec.slots().size() - start));
         for (int i = 0; i < count; i++) {
-            int serverSlot = slots.get(this.scrollbar.offset() + i);
-            int rx = startX;
-            int ry = startY + i * (ROW_H + ROW_GAP);
-            boolean isHov = isInside(mouseX, mouseY, rx, ry, ROW_W, ROW_H);
-
-            GuiDrawer.drawRaisedButton(graphics, rx, ry, ROW_W, ROW_H, isHov);
-            ItemStack stack = this.menu.getSlot(serverSlot).getItem();
-            if (!stack.isEmpty()) {
-                graphics.item(stack, rx + 2, ry + 2);
-                String title = this.font.plainSubstrByWidth(stack.getHoverName().getString(), ROW_W - 26);
-                graphics.text(this.font, title, rx + 21, ry + 3, 0xFFFFFFFF, true);
-                String sub = getRowSubtitle(stack);
-                if (!sub.isEmpty()) {
-                    GuiDrawer.drawScaledText(graphics, this.font, sub, rx + 21, ry + 12, 0.72F, 0xFFAAAAAA, false);
-                }
-                if (isHov) hovered = stack;
-            }
+            int ry = CONTENT_Y_OFFSET + 3 + i * (ROW_H + ROW_GAP);
+            builder.set(this.spec.slots().get(start + i), SlotRole.BUTTON, CONTENT_X_OFFSET + 5, ry + 2, false);
         }
-
-        if (maxScroll > 0) {
-            int sbX = this.panelX + CONTENT_X_OFFSET + CONTENT_WIDTH - SCROLLBAR_W - 2;
-            this.scrollbar.render(graphics, sbX, startY, SCROLLBAR_W, VISIBLE_ROWS * (ROW_H + ROW_GAP) - ROW_GAP, maxScroll, VISIBLE_ROWS, slots.size());
-        }
-
-        ItemStack util = renderUtilityBar(graphics, getSubMenuUtilitySlots(), mouseX, mouseY);
-        return !util.isEmpty() ? util : hovered;
+        placeBottomUtilityBar(builder);
     }
 
     @Override
-    protected boolean handleContentSlotClick(double mx, double my, int button, boolean shiftDown) {
-        List<Integer> slots = getRowSlots();
-        int maxScroll = Math.max(0, slots.size() - VISIBLE_ROWS);
-        int startX = this.panelX + CONTENT_X_OFFSET + 3;
-        int startY = this.panelY + CONTENT_Y_OFFSET + 3;
-        int sbX = this.panelX + CONTENT_X_OFFSET + CONTENT_WIDTH - SCROLLBAR_W - 2;
-        int trackH = VISIBLE_ROWS * (ROW_H + ROW_GAP) - ROW_GAP;
+    protected void drawContentExtras(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        int start = this.scrollbar.offset();
+        int count = Math.min(this.spec.visibleRows(), Math.max(0, this.spec.slots().size() - start));
+        int x = this.leftPos + CONTENT_X_OFFSET + 3;
+        for (int i = 0; i < count; i++) {
+            int ry = this.topPos + CONTENT_Y_OFFSET + 3 + i * (ROW_H + ROW_GAP);
+            boolean hov = isInside(mouseX, mouseY, x, ry, ROW_W, ROW_H);
+            GuiDrawer.drawRaisedButton(graphics, x, ry, ROW_W, ROW_H, hov);
+            ItemStack stack = this.menu.getSlot(this.spec.slots().get(start + i)).getItem();
+            graphics.text(this.font, this.font.plainSubstrByWidth(stack.getHoverName().getString(), ROW_W - 24), x + 21, ry + 6, 0xFFFFFFFF, true);
+        }
+        int maxScroll = Math.max(0, this.spec.slots().size() - this.spec.visibleRows());
+        this.scrollbar.render(graphics, this.leftPos + CONTENT_X_OFFSET + CONTENT_WIDTH - SCROLLBAR_W - 2,
+                this.topPos + CONTENT_Y_OFFSET + 3, SCROLLBAR_W, this.spec.visibleRows() * (ROW_H + ROW_GAP) - ROW_GAP,
+                maxScroll, this.spec.visibleRows(), this.spec.slots().size());
+    }
 
-        if (button == 0 && this.scrollbar.handleMouseDown(mx, my, sbX, startY, SCROLLBAR_W, trackH, maxScroll)) {
+    @Override
+    protected boolean handleCustomClick(MouseButtonEvent event, boolean doubleClick) {
+        int maxScroll = Math.max(0, this.spec.slots().size() - this.spec.visibleRows());
+        int trackH = this.spec.visibleRows() * (ROW_H + ROW_GAP) - ROW_GAP;
+        if (event.button() == 0 && this.scrollbar.handleMouseDown(
+                event.x(), event.y(), this.leftPos + CONTENT_X_OFFSET + CONTENT_WIDTH - SCROLLBAR_W - 2,
+                this.topPos + CONTENT_Y_OFFSET + 3, SCROLLBAR_W, trackH, maxScroll)) {
             return true;
         }
-
-        ContainerInput input = shiftDown ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP;
-        int count = Math.min(VISIBLE_ROWS, Math.max(0, slots.size() - this.scrollbar.offset()));
+        int x = this.leftPos + CONTENT_X_OFFSET + 3;
+        int start = this.scrollbar.offset();
+        int count = Math.min(this.spec.visibleRows(), Math.max(0, this.spec.slots().size() - start));
         for (int i = 0; i < count; i++) {
-            int ry = startY + i * (ROW_H + ROW_GAP);
-            if (isInside(mx, my, startX, ry, ROW_W, ROW_H)) {
+            int ry = this.topPos + CONTENT_Y_OFFSET + 3 + i * (ROW_H + ROW_GAP);
+            if (isInside(event.x(), event.y(), x, ry, ROW_W, ROW_H)) {
+                int slot = this.spec.slots().get(start + i);
                 playClickSound();
-                clickServerButton(slots.get(this.scrollbar.offset() + i), button, input);
+                this.slotClicked(this.menu.getSlot(slot), slot, event.button(),
+                        event.hasShiftDown() ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP);
                 return true;
             }
         }
-        return handleUtilityBarClick(getSubMenuUtilitySlots(), mx, my, button, input);
-    }
-
-    @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
-        this.scrollbar.handleMouseUp();
-        return super.mouseReleased(event);
-    }
-
-    @Override
-    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        int maxScroll = Math.max(0, getRowSlots().size() - VISIBLE_ROWS);
-        int trackH = VISIBLE_ROWS * (ROW_H + ROW_GAP) - ROW_GAP;
-        if (this.scrollbar.handleMouseDrag(event.y(), this.panelY + CONTENT_Y_OFFSET + 3, trackH, maxScroll)) {
-            return true;
-        }
-        return super.mouseDragged(event, dragX, dragY);
-    }
-
-    @Override
-    public boolean mouseScrolled(double mx, double my, double horizontalAmount, double verticalAmount) {
-        if (isInside(mx, my, this.panelX + CONTENT_X_OFFSET, this.panelY + CONTENT_Y_OFFSET, CONTENT_WIDTH, this.contentHeight)) {
-            int maxScroll = Math.max(0, getRowSlots().size() - VISIBLE_ROWS);
-            this.scrollbar.scrollBy(verticalAmount > 0 ? -1 : 1, maxScroll);
-            return true;
-        }
-        return super.mouseScrolled(mx, my, horizontalAmount, verticalAmount);
+        return false;
     }
 }`
 				}
@@ -453,31 +379,29 @@ public abstract class ChecklistRowScreen extends ServerScreen {
 			id: "tutorial-compat",
 			kind: "guide",
 			title: "Tutorial 3: Mod & Resource Pack Compatibility",
-			navLabel: "3. Mod Compatibility Internals",
-			summary: "How SkyGUI interoperates cleanly with Skyblocker Quick Navigation tabs, SkyHanni overlays/solvers, Firmament search bars, and custom CIT resource packs.",
+			navLabel: "3. Mod & Pack Compatibility",
+			summary: "How SkyGUI V2 interoperates cleanly with Skyblocker, SkyHanni, Modern Warp Menu, Catharsis, FurfSky Reborn, and dark-mode GUI resource packs.",
 			sections: [
 				{
-					heading: "1. Genuine `ContainerScreen` + `ContainerScreenMixin`",
+					heading: "1. ContainerScreen Inheritance & Exclusions",
 					bullets: [
-						"Both `BaseScreen` and `ChestGridScreen` extend `ContainerScreen` (`ChestMenu`) directly.",
-						"`BaseScreen.init()` calls `super.init()`, letting Fabric `ScreenEvents.AFTER_INIT` and container mixins attach Quick Navigation tabs (`Media`, Collections, Skills, etc.).",
-						"`BaseScreen.extractBackground(...)` and `ChestGridScreen.extractBackground(...)` call `super.extractBackground(...)` so unselected tabs render cleanly behind the frame, while `ContainerScreenMixin` skips vanilla `generic_54.png` `blit(...)` calls so shorter panels aren't overlapped."
+						"`SkyGuiScreen` extends `ContainerScreen` (`ChestMenu`) directly, calling `super.init()` and `super.extractBackground(...)` so external mod tabs and overlays attach naturally.",
+						"`ContainerScreenMixin` suppresses vanilla `generic_54.png` background blitting only when `(Object) this instanceof SkyGuiScreen`.",
+						"`ScreenRegistry.createWithDefaultExclusions()` keeps titles containing `chocolate`, `fast travel`, `travel`, and `warp` completely vanilla for other Hypixel mods."
 					]
 				},
 				{
-					heading: "2. Mutable `Slot.x` / `Slot.y` & `imageHeight` (`skygui.accesswidener`)",
+					heading: "2. Catharsis & Resource Pack Slot Coordinate Pinning",
 					bullets: [
-						"`BaseScreen.syncSlotPositions()` resets every container slot to `(-10000, -10000)` before calling `syncContainerSlotPositions()`, then syncs the 36 player inventory slots.",
-						"`ServerScreen` helpers (`syncGridSlotPositions()`, `syncSubMenuSlotPositions()`, `syncUtilityBarSlotPositions(...)`) map active slots relative to `(leftPos, topPos)`.",
-						"Custom-layout screens (such as `AnvilScreen`, `BrewingStandScreen`, and `SkyblockMenuScreen`) implement custom `syncContainerSlotPositions()` mappings so hovered slot checks stay exact."
+						"`SkyGuiScreen.extractSlot(...)` always delegates visible container slots through `super.extractSlot(...)`, preserving Catharsis `catharsis:slot` / CIT item textures.",
+						"`GuiGraphicsExtractorMixin` (priority `2000`) pins `item(...)` and `itemDecorations(...)` `(x, y)` coordinates back to `SkyGuiScreen`'s active `SlotLayout.SlotEntry` while canceling any `pose()` offset added during `extractSlot`, preventing Catharsis `gui_modifiers` from shifting slots back to vanilla chest coordinates."
 					]
 				},
 				{
-					heading: "3. Click Forwarding & Anti-Grab Protection",
+					heading: "3. Crash Safety & Audio Suppression",
 					bullets: [
-						"`BaseScreen.mouseClicked(...)` forwards outside-panel clicks to `super.mouseClicked(...)` first so Quick Navigation tabs and external bottom search bars always receive clicks.",
-						"`BaseScreen.forwardVanillaMouseClick(...)` (used in `SkyblockMenuScreen`) runs `super.mouseClicked(...)` for client-injected SkyHanni buttons (like `/chocolatefactory`) while snapshot-restoring `slot` and `menu.getCarried()`.",
-						"`ChestGridScreen.slotClicked(...)` and `BaseScreen.slotClicked(...)` restore non-input slots even on deferred `mouseReleased` clicks so items never stick to your cursor."
+						"`SkyGuiScreen` wraps `extractRenderState(...)`, `extractBackground(...)`, and `mouseClicked(...)` in `try/catch (RuntimeException)` calling `ScreenRegistry.fallbackToVanilla(...)` so unexpected Hypixel menu changes degrade to vanilla instead of crashing.",
+						"`SoundSuppressor` + `SoundManagerMixin` suppress server button click noise specifically when `PerkTreeScreen` dispatches scroll paging clicks, replacing it with `AMETHYST_BLOCK_CHIME`."
 					]
 				}
 			]

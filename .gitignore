@@ -31,6 +31,7 @@ bin/
 # fabric
 
 run/
+logs/
 
 # java
 
@@ -41,4 +42,3 @@ replay_*.log
 
 #Todo
 TODO.md
-CHANGELOG.md
